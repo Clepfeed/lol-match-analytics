@@ -1,0 +1,14 @@
+# Core data / Riot API
+pandas==2.2.1
+requests==2.34.2
+openpyxl==3.1.5
+python-dotenv==1.2.4
+
+# Dashboard
+Flask==3.1.3
+Werkzeug==3.1.9
+pystray==0.19.5
+Pillow==13.0.0
+
+# Tests
+pytest==9.2.0

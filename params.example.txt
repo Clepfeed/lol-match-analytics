@@ -1,0 +1,35 @@
+# Параметры запуска Match Downloader.
+# Для ярлыка: скопируйте файл в params.txt (рядом с main.py)
+# или запустите: python main.py --config my_params.txt
+#
+# ВАЖНО: params.txt содержит API-ключ. Не публикуйте и не коммитьте его.
+#
+# Формат: key=value. Строки, начинающиеся с # или ;, игнорируются.
+# Приоритет: аргументы CLI > этот файл > переменные окружения > вопросы в консоли.
+
+api_key=RGAPI-xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx
+riot_id=GameName#TAG
+
+# Сколько матчей собрать (положительное целое число).
+count=20
+
+# Режим подкачки:
+#   count      - последние count матчей (по умолчанию)
+#   date_range - все матчи за период start_date..end_date (count игнорируется)
+# Даты в формате YYYY-MM-DD, включительно, локальное время.
+# fetch_mode=count
+# start_date=2026-08-27
+# end_date=2026-12-15
+
+# solo   - только Ranked Solo/Duo (420)
+# ranked - Ranked Solo/Duo + Flex (420, 440)
+# normal - Normal Draft/Blind/Quickplay (400, 430, 490)
+# both   - все очереди Summoner's Rift
+# all    - без фильтра по очереди
+queue=solo
+
+# Имя выходного файла без расширения — необязательно.
+# Если параметр не задан, файл называется автоматически:
+#   stats_<RiotID>_<YYYYMMDD_HHMMSS>.csv / .xlsx
+# Раскомментируйте, если хотите фиксированное имя:
+# output=my_stats

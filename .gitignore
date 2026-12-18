@@ -1,0 +1,20 @@
+# Local secrets and configuration
+params.txt
+riot_params.txt
+.env
+.env.*
+
+# Generated data, caches and backups
+backups/
+.cache/
+exports/
+logs/
+*.log
+*.pid
+*.csv
+*.xlsx
+
+# Python caches
+__pycache__/
+.pytest_cache/
+*.pyc

@@ -1,0 +1,413 @@
+﻿<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LoL Match Dashboard</title>
+  <link rel="icon" href="/favicon.ico">
+  <link rel="stylesheet" href="/static/styles.css?v=21">
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark">L</div>
+        <div>
+          <div class="brand-title">Match Dashboard</div>
+          <div class="brand-sub">local CSV analytics</div>
+        </div>
+      </div>
+
+      <div id="profileCard" class="profile-card"></div>
+      <div id="rankCard" class="rank-card"></div>
+
+      <div class="side-section">
+        <div class="side-heading clickable" data-open-champions title="Открыть статистику чемпионов">
+          <span>Champion performance</span>
+          <span class="side-hint">top 6 →</span>
+        </div>
+        <div id="championPerformance" class="side-list"></div>
+      </div>
+
+      <div class="side-section">
+        <div class="side-heading">
+          <span>Role performance</span>
+          <span class="side-hint">all roles</span>
+        </div>
+        <div id="rolePerformance" class="side-list"></div>
+      </div>
+
+      <div class="side-footer">
+        Данные читаются из <code>exports/*.csv</code>. Ранг и LP в CSV не хранятся.
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div class="topbar-left">
+          <h1 id="pageTitle">Match history</h1>
+          <div id="datasetMeta" class="muted"></div>
+        </div>
+        <div class="topbar-right">
+          <label class="select-label">
+            <span>Dataset</span>
+            <select id="datasetSelect"></select>
+          </label>
+          <button id="paletteBtn" class="btn btn-ghost palette-btn" title="Палитра"><span class="palette-dot"></span>Palette</button>
+          <button id="newExportBtn" class="btn btn-primary" title="Настройки и запуск следующего CSV">Новая подкачка</button>
+          <button id="refreshBtn" class="btn btn-ghost" title="Перечитать CSV">Refresh</button>
+          <button id="stopServerBtn" class="btn btn-ghost stop-btn" title="Остановить сервер">Stop</button>
+        </div>
+      </header>
+
+      <section id="summary" class="summary-grid"></section>
+
+      <section class="card chart-card">
+        <div class="card-head chart-card-head">
+          <div>
+            <div class="card-title">Performance charts</div>
+            <div class="card-sub" id="chartSub">Скользящие метрики по текущей выборке</div>
+          </div>
+          <div class="chart-head-controls">
+            <label class="chart-control" title="Сколько матчей усреднять в скользящем окне: выберите заготовку или введите вручную">
+              <span>Окно</span>
+              <input
+                id="chartWindow"
+                class="input compact chart-window-input"
+                type="number"
+                min="2"
+                max="200"
+                step="1"
+                inputmode="numeric"
+                list="chartWindowPresets"
+                autocomplete="off"
+                placeholder="10"
+              >
+            </label>
+            <datalist id="chartWindowPresets">
+              <option value="3"></option>
+              <option value="5"></option>
+              <option value="10"></option>
+              <option value="20"></option>
+              <option value="30"></option>
+              <option value="50"></option>
+            </datalist>
+            <label class="chart-control" title="Сколько последних матчей показывать на графике">
+              <span>Показать</span>
+              <select id="chartSpan" class="input compact">
+                <option value="30">30 матчей</option>
+                <option value="50">50 матчей</option>
+                <option value="80">80 матчей</option>
+                <option value="120">120 матчей</option>
+                <option value="0">Все матчи</option>
+              </select>
+            </label>
+            <div id="chartTabs" class="tabs"></div>
+          </div>
+        </div>
+        <div id="chartCpiTabs" class="tabs chart-subtabs hidden"></div>
+        <div class="chart-wrap">
+          <canvas id="mainChart"></canvas>
+        </div>
+      </section>
+
+      <section class="card stats-card">
+        <div class="card-head">
+          <div>
+            <div class="card-title clickable" data-open-champions title="Открыть статистику чемпионов">Aggregated stats</div>
+            <div class="card-sub">Сортируйте таблицу как в БД. Клик по строке — фильтр.</div>
+          </div>
+          <div class="card-head-actions">
+            <div id="statsTabs" class="tabs"></div>
+            <button id="openChampionStats" class="btn btn-ghost" data-open-champions title="Открыть полную статистику чемпионов">All champions →</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table id="statsTable" class="stats-table"></table>
+        </div>
+      </section>
+
+      <section class="card toolbar-card">
+        <div class="toolbar-top">
+          <div id="queueTabs" class="tabs queue-tabs"></div>
+          <div class="toolbar-actions">
+            <input id="searchInput" class="input search" type="search" placeholder="Поиск: чемпион, соперник, match id...">
+            <select id="lastNSelect" class="input compact" title="Последние N матчей">
+              <option value="0">Все матчи</option>
+              <option value="10">Последние 10</option>
+              <option value="30">Последние 30</option>
+              <option value="50">Последние 50</option>
+              <option value="100">Последние 100</option>
+            </select>
+            <button id="filtersBtn" class="btn">Filters <span id="filterCount" class="badge hidden">0</span></button>
+            <button id="sortsBtn" class="btn">Sort</button>
+            <button id="resetBtn" class="btn btn-ghost">Reset</button>
+          </div>
+        </div>
+
+        <div id="filterPanel" class="query-panel hidden"></div>
+        <div id="sortPanel" class="query-panel hidden"></div>
+
+        <div class="download-bar">
+          <label class="check-label">
+            <input type="checkbox" id="selectAll">
+            <span>Выделить все отфильтрованные</span>
+          </label>
+          <span id="selectionCount" class="muted">0 выбрано</span>
+          <span class="spacer"></span>
+          <select id="downloadFormat" class="input compact">
+            <option value="csv">CSV</option>
+            <option value="xlsx">XLSX</option>
+          </select>
+          <button id="downloadSelected" class="btn btn-primary">Скачать выделенные</button>
+          <button id="downloadFiltered" class="btn">Скачать отфильтрованные</button>
+          <button id="downloadAll" class="btn btn-ghost">Скачать все</button>
+          <div class="download-range" title="Скачать все матчи текущего датасета за выбранные даты включительно">
+            <input id="downloadStartDate" class="input compact" type="date" aria-label="С даты" title="С даты (включительно)">
+            <span class="download-range-sep">—</span>
+            <input id="downloadEndDate" class="input compact" type="date" aria-label="По дату" title="По дату (включительно)">
+            <button id="downloadRangeBtn" class="btn">Скачать за период</button>
+          </div>
+          <button id="cpiExportBtn" class="btn" title="Выгрузить match_id -- CPI и объяснение">CPI export</button>
+        </div>
+      </section>
+
+      <section id="matchList" class="match-list"></section>
+      <div id="emptyState" class="empty hidden"></div>
+    </main>
+  </div>
+
+  <div id="cpiExportModal" class="modal hidden">
+    <div class="modal-card modal-small">
+      <div class="modal-head">
+        <div>
+          <div class="card-title">CPI export</div>
+          <div class="card-sub">Компактный датасет <code>match_id -- CPI</code> + объяснение</div>
+        </div>
+        <button id="cpiExportClose" class="icon-btn" title="Закрыть">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-grid">
+          <label class="field">
+            <span>Что выгружать</span>
+            <select id="cpiScope">
+              <option value="selected">Выбранные матчи</option>
+              <option value="dates">По датам</option>
+              <option value="all">Все матчи</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Формат</span>
+            <select id="cpiFormat">
+              <option value="csv_ext">CSV + pillars: match_id,cpi,L,E,C,D,O,weak_link_pen,team_ctx</option>
+              <option value="csv">CSV: match_id,cpi</option>
+              <option value="txt">TXT: match_id -- CPI</option>
+            </select>
+          </label>
+          <label class="field cpi-date-field">
+            <span>С даты</span>
+            <input id="cpiStart" type="date">
+          </label>
+          <label class="field cpi-date-field">
+            <span>По дату</span>
+            <input id="cpiEnd" type="date">
+          </label>
+        </div>
+        <div class="modal-actions">
+          <button id="cpiExportRun" class="btn btn-primary">Выгрузить</button>
+          <button id="cpiExportCancel" class="btn btn-ghost">Отмена</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="cpiExplainModal" class="modal hidden">
+    <div class="modal-card">
+      <div class="modal-head">
+        <div>
+          <div class="card-title">Объяснение CPI</div>
+          <div class="card-sub" id="cpiExplainSub">Формула и breakdown по матчам</div>
+        </div>
+        <button id="cpiExplainClose" class="icon-btn" title="Закрыть">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="modal-actions" style="margin-top:0;margin-bottom:10px">
+          <button id="copyCpiExplain" class="btn btn-primary">Скопировать объяснение</button>
+        </div>
+        <textarea id="cpiExplainText" class="explain-text" readonly></textarea>
+      </div>
+    </div>
+  </div>
+
+  <div id="exportModal" class="modal hidden">
+    <div class="modal-card">
+      <div class="modal-head">
+        <div>
+          <div class="card-title">Новая подкачка CSV</div>
+          <div class="card-sub">Настройки сохраняются в <code>params.txt</code></div>
+        </div>
+        <button id="exportClose" class="icon-btn" title="Закрыть">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="export-mode-row">
+          <span class="export-mode-label">Режим подкачки</span>
+          <div id="expModeTabs" class="tabs">
+            <button type="button" class="tab active" data-export-mode="count">По количеству</button>
+            <button type="button" class="tab" data-export-mode="date_range">По датам</button>
+          </div>
+          <input type="hidden" id="expMode" value="count">
+        </div>
+        <div class="form-grid">
+          <label class="field span-2">
+            <span>API key</span>
+            <input id="expApiKey" type="password" autocomplete="off" placeholder="RGAPI-...">
+          </label>
+          <label class="field">
+            <span>Riot ID</span>
+            <input id="expRiotId" placeholder="Name#TAG">
+          </label>
+          <label class="field" id="expCountField">
+            <span>Count</span>
+            <input id="expCount" type="number" min="1" step="1" value="20">
+          </label>
+          <label class="field">
+            <span>Queue</span>
+            <select id="expQueue">
+              <option value="solo">Solo/Duo only</option>
+              <option value="ranked">Ranked (Solo + Flex)</option>
+              <option value="normal">Normals</option>
+              <option value="both">Ranked + Normals</option>
+              <option value="all">All queues</option>
+            </select>
+          </label>
+          <label class="field hidden" id="expStartField">
+            <span>С даты (включительно)</span>
+            <input id="expStartDate" type="date">
+          </label>
+          <label class="field hidden" id="expEndField">
+            <span>По дату (включительно)</span>
+            <input id="expEndDate" type="date">
+          </label>
+          <div class="export-hint hidden" id="expDateHint">
+            Режим по датам скачивает <strong>все матчи</strong> за выбранный период — Count не используется.
+          </div>
+          <label class="field" id="expOutputField">
+            <span>Output filename (optional)</span>
+            <input id="expOutput" placeholder="stats_GameName_TAG">
+          </label>
+        </div>
+        <label class="check-label" style="margin-top:10px">
+          <input type="checkbox" id="expSave" checked>
+          <span>Сохранить настройки в <code>params.txt</code></span>
+        </label>
+        <div class="modal-actions">
+          <button id="expSaveBtn" class="btn">Сохранить</button>
+          <button id="expRunBtn" class="btn btn-primary">Запустить</button>
+          <button id="expCancel" class="btn btn-ghost">Отмена</button>
+        </div>
+        <div id="exportProgress" class="export-progress hidden">
+          <div class="progress-head">
+            <span id="exportStatusText">Ожидание...</span>
+            <span id="exportProgressText"></span>
+          </div>
+          <div class="progress-bar"><div id="exportProgressFill"></div></div>
+          <pre id="exportLog"></pre>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="scoreModal" class="modal hidden">
+    <div class="modal-card modal-small">
+      <div class="modal-head">
+        <div>
+          <div class="card-title">Как считается CPI</div>
+          <div class="card-sub">Composite Performance Index: 5 столпов + ролевые эталоны</div>
+        </div>
+        <button id="scoreClose" class="icon-btn" title="Закрыть">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="cpi-modal-grid">
+          <div class="cpi-modal-pillar"><strong>L</strong><span>Laning</span><small>gold / CS / level diff @15, item spike, early deaths</small></div>
+          <div class="cpi-modal-pillar"><strong>E</strong><span>Economy</span><small>CS/min, GPM, DGR, unspent gold at death</small></div>
+          <div class="cpi-modal-pillar"><strong>C</strong><span>Combat</span><small>DPM, KP, effective KDA, CC, front-line</small></div>
+          <div class="cpi-modal-pillar"><strong>D</strong><span>Discipline</span><small>deaths / 30m, objective deaths, solo/isolated deaths</small></div>
+          <div class="cpi-modal-pillar"><strong>O</strong><span>Objectives</span><small>turret damage, plates, vision, dragons/barons/towers</small></div>
+        </div>
+        <table class="compact-table" style="margin-top:12px">
+          <thead><tr><th>Role</th><th>L</th><th>E</th><th>C</th><th>D</th><th>O</th></tr></thead>
+          <tbody>
+            <tr><td>Bot</td><td>0.22</td><td>0.24</td><td>0.24</td><td>0.18</td><td>0.12</td></tr>
+            <tr><td>Mid</td><td>0.22</td><td>0.20</td><td>0.28</td><td>0.16</td><td>0.14</td></tr>
+            <tr><td>Top</td><td>0.24</td><td>0.18</td><td>0.22</td><td>0.16</td><td>0.20</td></tr>
+            <tr><td>Jungle</td><td>0.18</td><td>0.15</td><td>0.29</td><td>0.16</td><td>0.22</td></tr>
+            <tr><td>Support</td><td>0.18</td><td>0.05</td><td>0.30</td><td>0.17</td><td>0.30</td></tr>
+          </tbody>
+        </table>
+        <p class="muted" style="font-size:12px;line-height:1.5;margin:12px 0 0">
+          Итог = L×wL + E×wE + C×wC + D×wD + O×wO. Если один из столпов ниже 35,
+          вычитается weak-link penalty. Если союзники к 15-й минуте сильно просели
+          (или наоборот — уже выиграли игру), добавляется team context.
+          <strong>56 — уровень эталона</strong>, выше — лучше. CPI не считается для
+          ремейков короче 7 минут и для не-SR очередей.
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <div id="paletteModal" class="modal hidden">
+    <div class="modal-card modal-small">
+      <div class="modal-head">
+        <div>
+          <div class="card-title">Палитра</div>
+          <div class="card-sub">Акцент интерфейса и графиков</div>
+        </div>
+        <button id="paletteClose" class="icon-btn" title="Закрыть">×</button>
+      </div>
+      <div class="modal-body">
+        <div id="paletteOptions" class="palette-options"></div>
+        <div class="custom-palette">
+          <label class="field">
+            <span>Свой цвет</span>
+            <input id="customAccent" type="color" value="#a06bff">
+          </label>
+          <button id="applyCustomPalette" class="btn">Применить</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="championPage" class="champion-page hidden">
+    <div class="champion-page-top">
+      <div class="champion-page-title">
+        <button id="championToMatches" class="btn btn-ghost" title="Вернуться к списку матчей">← К матчам</button>
+        <button id="championBack" class="btn btn-ghost">← All champions</button>
+        <div>
+          <h2 id="championPageTitle">Champion stats</h2>
+          <div id="championPageSub" class="muted"></div>
+        </div>
+      </div>
+      <div class="champion-page-actions">
+        <div id="championPeriodTabs" class="tabs"></div>
+        <div id="championCustomRange" class="custom-range hidden">
+          <input id="championStart" type="date" class="input compact">
+          <span>—</span>
+          <input id="championEnd" type="date" class="input compact">
+          <button id="championApplyRange" class="btn">Apply</button>
+        </div>
+        <button id="championClose" class="icon-btn" title="Закрыть">×</button>
+      </div>
+    </div>
+    <div id="championPageBody" class="champion-page-body"></div>
+  </div>
+
+  <div id="loading" class="loading">
+    <div class="spinner"></div>
+    <div>Читаю CSV...</div>
+  </div>
+  <div id="toast" class="toast"></div>
+
+  <script src="/static/vendor/chart.umd.min.js"></script>
+  <script src="/static/app.js?v=26"></script>
+</body>
+</html>
