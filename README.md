@@ -6,18 +6,23 @@
 [![Chart.js 4.4](https://img.shields.io/badge/Chart.js-4.4-FF6384?logo=chartdotjs&logoColor=white)](https://www.chartjs.org/)
 [![Riot API](https://img.shields.io/badge/Riot_API-account--v1_%2B_match--v5-D32936)](https://developer.riotgames.com/apis)
 [![pytest](https://img.shields.io/badge/tested_with-pytest-0A9EDC?logo=pytest&logoColor=white)](https://pytest.org/)
+[![Tests](https://github.com/Clepfeed/lol-match-analytics/actions/workflows/tests.yml/badge.svg)](https://github.com/Clepfeed/lol-match-analytics/actions/workflows/tests.yml)
 
-LoL Match Analytics is a local-first toolkit for collecting, enriching, and exploring League of Legends match history. It fetches matches through the Riot API, caches raw JSON and Data Dragon assets on disk, computes a rich per-match metric set and a five-factor performance index (CPI), exports CSV/XLSX reports, and serves an interactive Flask dashboard backed by Chart.js.
+LoL Match Analytics is a local-first toolkit for collecting, enriching, and exploring League of Legends match history. It fetches matches through the Riot API, caches raw JSON and Data Dragon assets on disk, computes a rich per-match metric set and a five-factor performance index (CPI v2.0), exports CSV/XLSX reports safely, and serves an interactive Flask dashboard backed by Chart.js.
 
 ## Key Features
 
 - **Riot API collection**: resolves players via `account-v1`, downloads match history and full match details via `match-v5`, and pulls match timelines for minute-by-minute context.
-- **Polite rate limiting & caching**: a custom sliding-window rate limiter enforces 1-second and 120-second request windows (18 req/s and 94 req/2 min, keeping headroom below Riot limits), honors `429 Retry-After`, and retries transient network/server errors with backoff. Raw matches, timelines, and Data Dragon assets are cached in `.cache/` to avoid repeat downloads.
-- **110+ engineered metrics**: per-match stats covering laning, economy, combat, vision, objectives, deaths, item spikes, level-6 timings, gold/CS/level differences at 15 and 31 minutes, team context, and more.
-- **CPI (Composite Performance Index)**: a role-aware five-factor score built from Laning (L), Economy (E), Combat (C), Discipline (D), and Objectives (O), with role-specific weights, weak-link penalties, and team-context adjustments.
-- **Interactive dashboard**: Flask backend plus Vanilla JS and Chart.js 4.4 for dataset selection, filtering, sorting, winrate/KDA/CS/damage charts, champion and role analytics, full match drill-downs with CPI breakdowns, theme palettes, and CSV/XLSX/CPI exports.
+- **Account cache & region control**: resolved `puuid` and match-region pairs are cached for 24 hours in `.cache/accounts.json`. An explicit match cluster (`europe`, `americas`, `asia`, `sea`) can be supplied via `region=` in `params.txt` or `--region` to skip auto-detection.
+- **Polite rate limiting & caching**: a custom sliding-window rate limiter enforces 1-second and 120-second request windows (18 req/s and 94 req/2 min, keeping headroom below Riot limits), honors `429 Retry-After`, and retries transient network/server errors with backoff. Raw matches, timelines, accounts, and Data Dragon assets are written atomically to `.cache/` to avoid truncated files.
+- **Resilient exports**: every collected match is exported to CSV and Excel workbooks in `exports/`. CSV and JSON writes are atomic, progress backups are saved every 25 matches to `backups/`, `Ctrl+C` produces a `_partial` export instead of losing collected matches, and an Excel failure no longer prevents the CSV from being saved.
+- **140+ engineered metrics**: per-match stats covering laning, economy, combat, vision, objectives, deaths, item spikes, level-6 timings, gold/CS/level differences at 15 and 31 minutes, opponent context, team-context gold diffs, kill and objective bounties, and more.
+- **Timeline precision**: timeline frames are matched by real timestamps (nearest frame within 30 seconds for 15m/31m snapshots, at-or-before frame for unspent gold on death), `reached_31m` requires an actual frame near 31 minutes, and objective death timing accounts for Horde and Atakhan.
+- **Team bounty tracking**: extracts personal shutdowns, team kill bounties, whether the player was present in fights around teammates' shutdowns, objective bounties, and team bounty presence percentage.
+- **CPI v2.0 (Composite Performance Index)**: a role-aware five-factor score built from Laning (L), Economy (E), Combat (C), Discipline (D), and Objectives (O), with role-specific weights, weak-link penalties, team-context adjustments, plate modifiers, death-weighted reset penalties, clutch-bounty impact, and objective comeback bonuses.
+- **Interactive dashboard**: Flask backend plus Vanilla JS and Chart.js 4.4 for dataset selection, filtering, sorting, winrate/KDA/CS/damage charts, champion and role analytics, full match drill-downs with CPI breakdowns (including bounty impact), responsive W/L form pills, theme palettes, and CSV/XLSX/CPI exports.
 - **System tray support**: optional background mode with `pystray` and a tray icon (powered by Pillow), including a hidden Windows launcher that redirects output to a log file.
-- **CSV/XLSX export**: every collected match is exported to both CSV and Excel workbooks in `exports/`, and the dashboard can export filtered or selected rows.
+- **Tested offline**: 23 pytest/unittest tests cover config parsing, timeline parsing, timeline frame selection, team bounties, death timing, fallback/cache behavior, and CPI v2.0 — no Riot API key required. CI runs them on GitHub Actions for Python 3.11 and 3.12.
 
 ## Architecture & Data Flow
 
@@ -25,7 +30,10 @@ LoL Match Analytics is a local-first toolkit for collecting, enriching, and expl
 Riot API (account-v1, match-v5)
         |
         v
-Rate Limiter & Cache  <---- Data Dragon assets (.cache/ddragon)
+Account Cache (.cache/accounts.json, 24h TTL)
+        |
+        v
+Rate Limiter & Cache  <---- Data Dragon assets (.cache/ddragon, 24h version TTL)
 (1s / 120s windows)
         |
         v
@@ -35,13 +43,29 @@ Raw Match + Timeline JSON (.cache/matches, .cache/timelines)
 Timeline / Metrics / CPI Pipeline (main.py, main_date_range.py)
         |
         v
-CSV / XLSX exports (exports/)
+CSV / XLSX exports (exports/, backups/)
         |
         v
 Flask Dashboard + Chart.js (dashboard/app.py, dashboard/static/)
 ```
 
-High-level path: `Riot API -> Rate Limiter & Cache -> Timeline/CPI Pipeline -> CSV/XLSX -> Flask Dashboard (Chart.js)`.
+High-level path: `Riot API -> Account Cache -> Rate Limiter & Cache -> Timeline/CPI Pipeline -> CSV/XLSX -> Flask Dashboard (Chart.js)`.
+
+### How CPI v2.0 Is Calculated
+
+```text
+CPI = L×wL + E×wE + C×wC + D×wD + O×wO
+      − weak-link penalty (if a pillar is below 30)
+      + team context (smooth adjustment for ally strength at 15m)
+```
+
+- **L — Laning**: two-sided ally-context correction for `gold_diff_at_15` (Bot/Support/other roles), plate modifier `3·tanh(Δplates/2.5)`, item spike, early deaths, and a `+2.5` penalty for unanswered opponent roams.
+- **E — Economy**: CS/min, GPM, DGR, and unspent gold at death with a death-weighted reset penalty (1 death is mild, 3+ deaths apply the full weight).
+- **C — Combat**: DPM, KP, effective KDA, CC, front-line contribution, and clutch bounties. Bot/Mid weights are DPM `0.42` / KP `0.28` / KDA `0.24` / CC `0.06`; personal shutdowns add up to `+3` and team-bounty presence (60% = 0) adds up to `±3` as `cpi_bounty_adj`.
+- **D — Discipline**: deaths per 30 minutes, objective deaths, solo/isolated deaths.
+- **O — Objectives**: turret damage, plates, vision, dragons/barons/towers/voidgrubs/inhibitors, plus a comeback bonus for objective bounties when allies are behind at 15 minutes.
+- **Team context**: a bonus when allies are behind; the penalty for strong allies applies only when base CPI is below 58.
+- **Validity**: CPI is not calculated for remakes/short games under 10 minutes (600 seconds) or non-Summoner's Rift queues. Role weights: Bot `0.22/0.24/0.24/0.18/0.12`, Mid `0.22/0.20/0.28/0.16/0.14`, Top `0.24/0.18/0.22/0.16/0.20`, Jungle `0.18/0.15/0.29/0.16/0.22`, Support `0.18/0.05/0.30/0.17/0.30` (L/E/C/D/O). `56` is the Emerald-Diamond+ reference level; higher is better.
 
 ### Project Structure
 
@@ -56,8 +80,11 @@ lol-match-analytics/
 ├── run.bat                         # Windows launcher (CLI)
 ├── run_date_range.bat              # Windows launcher (date-range CLI)
 ├── run_silent.vbs                  # Windows silent launcher with dialogs
+├── .github/
+│   └── workflows/
+│       └── tests.yml               # GitHub Actions pytest workflow
 ├── dashboard/
-│   ├── app.py                      # Flask backend, metrics, CPI, exports
+│   ├── app.py                      # Flask backend, metrics, CPI v2.0, exports
 │   ├── run_dashboard.bat           # Windows visible launcher
 │   ├── run_dashboard_hidden.bat    # Windows tray launcher
 │   ├── run_dashboard_hidden.vbs    # Windows hidden VBS wrapper
@@ -72,7 +99,9 @@ lol-match-analytics/
 ├── tests/
 │   ├── conftest.py
 │   ├── test_config.py              # Config parsing and filename tests
-│   └── test_timeline.py            # Offline timeline parser tests
+│   ├── test_timeline.py            # Offline timeline parser tests
+│   ├── test_cpi.py                 # CPI v2.0 formula and compatibility tests
+│   └── test_date_range.py          # Frames, bounties, death timing, cache/fallback tests
 └── docs/
     └── images/                     # UI screenshots for README
 ```
@@ -85,7 +114,7 @@ lol-match-analytics/
 
 ![Match details with CPI breakdown](docs/images/match_details_cpi.png)
 
-*Match details: team compositions, timeline-derived metrics, and the five-factor CPI breakdown.*
+*Match details: team compositions, timeline-derived metrics, and the five-factor CPI v2.0 breakdown.*
 
 ## Quick Start
 
@@ -117,9 +146,10 @@ api_key=<YOUR_RIOT_API_KEY>
 riot_id=Player#TAG
 count=20
 queue=solo
+# region=europe   # optional: europe / americas / asia / sea
 ```
 
-`params.txt` is ignored by Git and must never be committed. You can also pass configuration with `--config <file>` or environment variables such as `RIOT_API_KEY`. Priority order: CLI arguments > config file > environment variables > interactive prompts.
+`params.txt` is ignored by Git and must never be committed. You can also pass configuration with `--config <file>` or environment variables such as `RIOT_API_KEY`. Priority order: CLI arguments > config file > environment variables > interactive prompts. For `main_date_range.py`, queue priority is `--queue` > `queue` from `params.txt` > `ranked`.
 
 ### 3. Run the CLI
 
@@ -135,7 +165,7 @@ Collect all matches in a date range (inclusive, local dates):
 python main_date_range.py --config params.txt --start-date 2026-08-27 --end-date 2026-12-15 --queue ranked
 ```
 
-Useful options include `--count`, `--queue` (`solo`, `ranked`, `normal`, `both`, `all`), `--output`, and `--non-interactive`. Results are written to `exports/` as CSV and XLSX.
+Useful options include `--count`, `--queue` (`solo`, `ranked`, `normal`, `both`, `all`), `--region` (`europe`, `americas`, `asia`, `sea`), `--output`, and `--non-interactive`. If the server-side queue filter returns no matches, the unfiltered fallback is opt-in via `--allow-unfiltered-fallback` to avoid downloading unrelated queues. Results are written to `exports/` as CSV and XLSX; interrupted runs keep collected matches in a `_partial` export.
 
 ### 4. Run the dashboard
 
@@ -143,7 +173,7 @@ Useful options include `--count`, `--queue` (`solo`, `ranked`, `normal`, `both`,
 python dashboard/app.py
 ```
 
-The dashboard reads every CSV in `exports/`, serves the UI at `http://127.0.0.1:8765` by default, and opens it in your browser. Useful flags: `--port 8765`, `--no-browser`, and `--tray`. Raw Riot cache and the PID file live in `.cache/`, and logs go to `logs/`.
+The dashboard reads every CSV in `exports/`, serves the UI at `http://127.0.0.1:8765` by default, and opens it in your browser. Useful flags: `--port 8765`, `--no-browser`, and `--tray`. Raw Riot cache and the PID file live in `.cache/`, and logs go to `logs/`. The UI includes a responsive W/L form widget, inline CPI v2.0 explanations, and a bounty/clutch modifier in match details.
 
 ### 5. Run tests
 
@@ -151,7 +181,7 @@ The dashboard reads every CSV in `exports/`, serves the UI at `http://127.0.0.1:
 python -m pytest -q
 ```
 
-The test suite is offline and does not require a Riot API key.
+The test suite is offline and does not require a Riot API key. GitHub Actions runs the same suite on every push and pull request to `main` for Python 3.11 and 3.12.
 
 ### Windows Launchers
 
