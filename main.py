@@ -1193,7 +1193,7 @@ def main():
         force_timestamp = False
     else:
         # Default: account name + local timestamp, e.g.
-        # stats_Player_TAG_20261130_143946.csv (for Player#TAG)
+        # stats_Clepfeed_9801_20261130_143946.csv
         base_filename = f"stats_{game_name}_{tag_line}"
         force_timestamp = True
     final_filename = resolve_output_filename(

@@ -104,6 +104,7 @@ const DETAIL_GROUPS = [
       ["cpi_objectives", "Objectives"],
       ["cpi_weak_link_pen", "Weak link penalty"],
       ["cpi_team_context", "Team context"],
+      ["cpi_bounty_adj", "Bounty / clutch impact"],
       ["cpi_dgr", "DGR"],
       ["cpi_reason", "Reason"],
     ],
@@ -262,6 +263,7 @@ const STAT_LABEL_OVERRIDES = {
   cpi_dgr: "CPI DGR",
   cpi_weak_link_pen: "CPI weak link",
   cpi_team_context: "CPI team context",
+  cpi_bounty_adj: "CPI bounty / clutch",
 };
 
 const state = {
@@ -867,6 +869,31 @@ function renderSummary(rows) {
 
 /* ---------- Rendering: sidebar ---------- */
 
+let sidebarFormOutcomes = [];
+let sidebarFormWidth = 0;
+
+function renderFormPills(outcomes) {
+  const el = $("#formPills");
+  if (!el) return;
+  if (!outcomes.length) {
+    el.innerHTML = '<span class="muted">no games</span>';
+    return;
+  }
+  const styles = getComputedStyle(el);
+  const gap = parseFloat(styles.columnGap) || parseFloat(styles.gap) || 4;
+  const width = el.clientWidth;
+  sidebarFormWidth = width;
+  const perRow = Math.max(1, Math.floor((width + gap) / (20 + gap)));
+  const count = Math.min(outcomes.length, perRow * 2);
+  el.innerHTML = outcomes
+    .slice(0, count)
+    .map(
+      (f, i) =>
+        `<span class="form-pill ${f === "W" ? "w" : "l"}" title="Матч ${i + 1} (свежие сверху)">${f}</span>`
+    )
+    .join("");
+}
+
 function renderSidebar() {
   const all = state.matches.slice().sort((a, b) => b.game_start_timestamp - a.game_start_timestamp);
   const agg = aggregate(all);
@@ -900,9 +927,7 @@ function renderSidebar() {
     </div>
   `;
 
-  const formPills = agg.form
-    .map((f) => `<span class="form-pill ${f === "W" ? "w" : "l"}">${f}</span>`)
-    .join("");
+  sidebarFormOutcomes = all.map((m) => (m.win ? "W" : "L"));
 
   $("#rankCard").innerHTML = `
     <div class="rank-head">
@@ -924,9 +949,10 @@ function renderSidebar() {
         <div class="rank-stat-row"><span>Streak</span><strong>${fmt(agg.streak)} ${agg.streakType || ""}</strong></div>
       </div>
     </div>
-    <div class="form-pills">${formPills || '<span class="muted">no games</span>'}</div>
+    <div class="form-pills" id="formPills"></div>
     <div class="side-chart-wrap"><canvas id="sideChart"></canvas></div>
   `;
+  renderFormPills(sidebarFormOutcomes);
 
   $("#championPerformance").innerHTML =
     champGroups
@@ -1609,6 +1635,7 @@ function renderCpiBreakdown(m) {
       <div class="cpi-mods">
         Weak link: ${m.cpi_weak_link_pen ? `-${fmt(m.cpi_weak_link_pen, 1)}` : "0"}
         · Team context: ${fmtSigned(m.cpi_team_context, 1)}
+        · Bounty: ${fmtSigned(m.cpi_bounty_adj, 1)}
         · DGR: ${fmt(m.cpi_dgr, 2)}
       </div>
     </div>
@@ -1725,6 +1752,7 @@ function formatDetailValue(key, value) {
     return penalty > 0 ? `-${fmt(penalty, 1)}` : "0";
   }
   if (key === "cpi_team_context") return fmtSigned(value, 1);
+  if (key === "cpi_bounty_adj") return fmtSigned(value, 1);
   if (key === "cpi_dgr") return fmt(value, 2);
   if (key === "score" || (key.startsWith("cpi_") && typeof value === "number")) {
     return fmt(value, 1);
@@ -1864,7 +1892,7 @@ function opOptions(type) {
 function renderFilterValue(f, def) {
   const value = f.value ?? "";
   if (def.type === "select") {
-    const options = fieldOptions(f.key);
+    const options = fieldOptions(f.field);
     return `<select class="filter-value">
       <option value="">—</option>
       ${options
@@ -1894,14 +1922,14 @@ function renderFilterValue(f, def) {
 function renderFilterPanel() {
   const rows = state.filters
     .map((f, index) => {
-      const def = fieldDef(f.key);
+      const def = fieldDef(f.field);
       const ops = opOptions(def.type);
       return `
         <div class="query-row" data-index="${index}">
           <select class="filter-field">
             ${FILTER_FIELDS.map(
               (x) =>
-                `<option value="${x.key}" ${x.key === f.key ? "selected" : ""}>${esc(x.label)}</option>`
+                `<option value="${x.key}" ${x.key === f.field ? "selected" : ""}>${esc(x.label)}</option>`
             ).join("")}
           </select>
           <select class="filter-op">
@@ -3159,6 +3187,7 @@ function bindEvents() {
   $("#championToMatches").addEventListener("click", closeChampionPage);
   window.addEventListener("resize", () => {
     if (state.championPage.open) syncChampionTopOffset();
+    renderFormPills(sidebarFormOutcomes);
   });
   $("#championBack").addEventListener("click", () => {
     state.championPage.champion = null;
@@ -3565,6 +3594,17 @@ function init() {
       'Inter, "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif';
   }
   bindEvents();
+  if (window.ResizeObserver) {
+    const rankCard = $("#rankCard");
+    const observer = new ResizeObserver(() => {
+      const el = $("#formPills");
+      const width = el ? el.clientWidth : 0;
+      if (width && width !== sidebarFormWidth) {
+        renderFormPills(sidebarFormOutcomes);
+      }
+    });
+    observer.observe(rankCard);
+  }
   loadDatasets();
 }
 

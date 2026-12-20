@@ -26,7 +26,13 @@ count=20
 # normal - Normal Draft/Blind/Quickplay (400, 430, 490)
 # both   - все очереди Summoner's Rift
 # all    - без фильтра по очереди
+# Приоритет: CLI --queue > queue из params.txt > ranked.
 queue=solo
+
+# Необязательно: кластер матчей (europe / americas / asia / sea).
+# Если задан, регион не определяется перебором; результат кэшируется
+# в .cache/accounts.json на 24 часа.
+# region=europe
 
 # Имя выходного файла без расширения — необязательно.
 # Если параметр не задан, файл называется автоматически:

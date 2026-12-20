@@ -322,17 +322,17 @@
       <div class="modal-head">
         <div>
           <div class="card-title">Как считается CPI</div>
-          <div class="card-sub">Composite Performance Index: 5 столпов + ролевые эталоны</div>
+          <div class="card-sub">Composite Performance Index v2.0: 5 столпов + ролевые эталоны</div>
         </div>
         <button id="scoreClose" class="icon-btn" title="Закрыть">×</button>
       </div>
       <div class="modal-body">
         <div class="cpi-modal-grid">
-          <div class="cpi-modal-pillar"><strong>L</strong><span>Laning</span><small>gold / CS / level diff @15, item spike, early deaths</small></div>
-          <div class="cpi-modal-pillar"><strong>E</strong><span>Economy</span><small>CS/min, GPM, DGR, unspent gold at death</small></div>
-          <div class="cpi-modal-pillar"><strong>C</strong><span>Combat</span><small>DPM, KP, effective KDA, CC, front-line</small></div>
+          <div class="cpi-modal-pillar"><strong>L</strong><span>Laning</span><small>gold / CS / level diff @15, ally context, plates, item spike, early deaths</small></div>
+          <div class="cpi-modal-pillar"><strong>E</strong><span>Economy</span><small>CS/min, GPM, DGR, unspent gold at death (death-weighted)</small></div>
+          <div class="cpi-modal-pillar"><strong>C</strong><span>Combat</span><small>DPM, KP, effective KDA, CC, clutch bounties</small></div>
           <div class="cpi-modal-pillar"><strong>D</strong><span>Discipline</span><small>deaths / 30m, objective deaths, solo/isolated deaths</small></div>
-          <div class="cpi-modal-pillar"><strong>O</strong><span>Objectives</span><small>turret damage, plates, vision, dragons/barons/towers</small></div>
+          <div class="cpi-modal-pillar"><strong>O</strong><span>Objectives</span><small>turret damage, plates, vision, dragons/barons/towers/grubs/inhibs, objective bounties</small></div>
         </div>
         <table class="compact-table" style="margin-top:12px">
           <thead><tr><th>Role</th><th>L</th><th>E</th><th>C</th><th>D</th><th>O</th></tr></thead>
@@ -345,11 +345,14 @@
           </tbody>
         </table>
         <p class="muted" style="font-size:12px;line-height:1.5;margin:12px 0 0">
-          Итог = L×wL + E×wE + C×wC + D×wD + O×wO. Если один из столпов ниже 35,
+          Итог = L×wL + E×wE + C×wC + D×wD + O×wO. Если один из столпов ниже 30,
           вычитается weak-link penalty. Если союзники к 15-й минуте сильно просели
-          (или наоборот — уже выиграли игру), добавляется team context.
+          (или наоборот — уже выиграли игру), добавляется team context; штраф за
+          сильных союзников применяется только при base CPI &lt; 58.
+          У Bot/Mid в Combat веса DPM 0.42, KP 0.28, KDA 0.24, CC 0.06;
+          клатч-баунти (личные стрики и присутствие в командных файтах) дают до ±3 к Combat.
           <strong>56 — уровень эталона</strong>, выше — лучше. CPI не считается для
-          ремейков короче 7 минут и для не-SR очередей.
+          ремейков и коротких игр короче 10 минут (600 сек) и для не-SR очередей.
         </p>
       </div>
     </div>
@@ -408,6 +411,6 @@
   <div id="toast" class="toast"></div>
 
   <script src="/static/vendor/chart.umd.min.js"></script>
-  <script src="/static/app.js?v=26"></script>
+  <script src="/static/app.js?v=28"></script>
 </body>
 </html>

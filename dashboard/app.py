@@ -898,6 +898,18 @@ def _num(val, default=0.0):
         return default
 
 
+def _has_num(val) -> bool:
+    """True when val is present and can be interpreted as a non-NaN number."""
+    if val is None:
+        return False
+    if isinstance(val, str) and not val.strip():
+        return False
+    try:
+        return not math.isnan(float(val))
+    except (TypeError, ValueError):
+        return False
+
+
 def _bool(val) -> bool:
     if isinstance(val, bool):
         return val
@@ -1030,19 +1042,39 @@ def calculate_match_cpi(row: dict) -> dict:
     lvld15 = _num(row.get("level_diff_at_15"), 0.0)
     supp_gd15 = _num(row.get("support_gold_diff_at_15"), 0.0)
     jg_gd15 = _num(row.get("jungle_gold_diff_at_15"), 0.0)
+    bot_gd15 = _num(row.get("bottom_gold_diff_at_15"), 0.0)
     team_gd15 = _num(row.get("team_gold_diff_at_15"), 0.0)
+    allies_gd15 = team_gd15 - gd15
     deaths15 = _num(row.get("deaths_at_15"), 0.0)
     jg_deaths15 = _num(row.get("deaths_by_enemy_jungler_at_15"), 0.0)
+    plates_taken = _num(row.get("turret_plates_taken"), 0.0)
+    plates_opp = _num(row.get("opp_turret_plates_taken"), 0.0)
+    plates_available = _has_num(row.get("turret_plates_taken")) and _has_num(
+        row.get("opp_turret_plates_taken")
+    )
 
-    # Контекстная скидка для бота за просевшего саппорта/лесника
+    # Двусторонняя контекстная поправка @15: учитываем и просевшего,
+    # и сильно выигравшего союзника (чтобы не завышать лёгкую линию).
     if pos == "BOTTOM":
-        adj_gd15 = gd15 - 0.35 * min(0.0, supp_gd15) - 0.15 * min(0.0, jg_gd15)
+        adj_gd15 = (
+            gd15
+            - 0.35 * min(0.0, supp_gd15)
+            - 0.15 * min(0.0, jg_gd15)
+            - 0.12 * max(0.0, supp_gd15 - 400.0)
+            - 0.08 * max(0.0, jg_gd15 - 600.0)
+        )
     elif pos == "SUPPORT":
-        adj_gd15 = gd15 - 0.25 * min(
-            0.0, _num(row.get("bottom_gold_diff_at_15"), 0.0)
+        adj_gd15 = (
+            gd15
+            - 0.25 * min(0.0, bot_gd15)
+            - 0.10 * max(0.0, bot_gd15 - 500.0)
         )
     else:
-        adj_gd15 = gd15 - 0.15 * min(0.0, jg_gd15)
+        adj_gd15 = (
+            gd15
+            - 0.15 * min(0.0, jg_gd15)
+            - 0.08 * max(0.0, jg_gd15 - 600.0)
+        )
 
     l_gd = _norm(adj_gd15, 0.0, 1200.0)
     l_csd = _norm(csd15, 0.0, 22.0) if pos != "SUPPORT" else _norm(lvld15, 0.0, 1.2)
@@ -1055,6 +1087,10 @@ def calculate_match_cpi(row: dict) -> dict:
     else:
         L_raw = 0.48 * l_gd + 0.30 * l_csd + 0.22 * l_lvl
 
+    if plates_available:
+        plates_adj = 3.0 * math.tanh((plates_taken - plates_opp) / 2.5)
+        L_raw += plates_adj
+
     # Ранние ошибки до 15-й минуты
     first_death_s = _num(row.get("first_death_seconds"), None)
     early_pen = max(0.0, deaths15 - 1.5) * 4.5
@@ -1064,6 +1100,16 @@ def calculate_match_cpi(row: dict) -> dict:
         else:
             early_pen += 5.5
     if _bool(row.get("first_blood_victim")):
+        early_pen += 2.5
+    opp_roam_kills15 = _num(row.get("opp_kills_on_teammates_at_15"), 0.0)
+    if (
+        _has_num(row.get("opp_kills_on_teammates_at_15"))
+        and opp_roam_kills15 >= 2.0
+        and gd15 < 400.0
+        and csd15 < 10.0
+        and _has_num(row.get("turret_plates_taken"))
+        and plates_taken == 0.0
+    ):
         early_pen += 2.5
 
     L_score = _clip(L_raw - early_pen)
@@ -1081,7 +1127,9 @@ def calculate_match_cpi(row: dict) -> dict:
     if deaths == 0:
         e_reset = 92.0
     else:
-        e_reset = _norm(-gold_unspent, -720.0, 340.0)
+        raw_reset = _norm(-gold_unspent, -720.0, 340.0)
+        death_weight = min(1.0, deaths / 3.0)
+        e_reset = 70.0 * (1.0 - death_weight) + raw_reset * death_weight
 
     if pos == "SUPPORT":
         E_raw = 0.45 * e_gpm + 0.30 * e_dgr + 0.25 * e_reset
@@ -1117,8 +1165,6 @@ def calculate_match_cpi(row: dict) -> dict:
 
     c_kp = _norm(kp, cfg["kp"], cfg["kp_scale"])
     c_cc = _norm(cc_others / dur_m, cfg["cc_per_m"], cfg["cc_scale"])
-    if pos in ("BOTTOM", "MID"):
-        c_cc = max(56.0, c_cc)
 
     eff_kda = (kills + 0.7 * assists) / max(0.7, deaths)
     c_kda = _norm(eff_kda, 2.8, 2.5)
@@ -1130,7 +1176,7 @@ def calculate_match_cpi(row: dict) -> dict:
     c_front = _norm(front_metric, 20.0, 9.0)
 
     if pos in ("BOTTOM", "MID"):
-        C_raw = 0.38 * c_dpm + 0.26 * c_kp + 0.22 * c_kda + 0.14 * c_cc
+        C_raw = 0.42 * c_dpm + 0.28 * c_kp + 0.24 * c_kda + 0.06 * c_cc
     elif pos == "TOP":
         C_raw = (
             0.30 * c_dpm
@@ -1156,7 +1202,27 @@ def calculate_match_cpi(row: dict) -> dict:
             + 0.12 * c_front
         )
 
-    C_score = _clip(C_raw)
+    # Bounty / Clutch Impact: личные стрики + присутствие в командных файтах
+    bounties_collected = (
+        _num(row.get("bounties_collected"), 0.0)
+        if _has_num(row.get("bounties_collected"))
+        else 0.0
+    )
+    personal_bounty_bonus = 3.0 * math.tanh(bounties_collected / 600.0)
+
+    team_kill_bounties_total = _num(
+        row.get("team_kill_bounties_total"), 0.0
+    )
+    presence_pct = row.get("team_bounties_presence_pct")
+    if team_kill_bounties_total > 0.0 and _has_num(presence_pct):
+        presence_adj = 3.0 * math.tanh(
+            (_num(presence_pct, 60.0) - 60.0) / 30.0
+        )
+    else:
+        presence_adj = 0.0
+
+    bounty_adj = personal_bounty_bonus + presence_adj
+    C_score = _clip(C_raw + bounty_adj)
 
     # ==========================================================
     # 4. DISCIPLINE & ANTI-THROW (D_score)
@@ -1186,8 +1252,6 @@ def calculate_match_cpi(row: dict) -> dict:
     # ==========================================================
     # 5. OBJECTIVES, TOWERS & VISION (O_score)
     # ==========================================================
-    plates_taken = _num(row.get("turret_plates_taken"), 0.0)
-    plates_opp = _num(row.get("opp_turret_plates_taken"), 0.0)
     plates_diff_per_30 = (plates_taken - plates_opp) / max(0.4, dur_m / 30.0)
 
     o_turret_dmg = _norm(
@@ -1236,10 +1300,27 @@ def calculate_match_cpi(row: dict) -> dict:
         tw_diff = _num(row.get("towers_team_at_31"), 0.0) - _num(
             row.get("towers_enemy_at_31"), 0.0
         )
-        macro_adj = 4.5 * math.tanh(
-            (dr_diff + 1.5 * br_diff + 0.35 * tw_diff) / 4.0
+        grubs_diff = _num(row.get("voidgrubs_team_at_31"), 0.0) - _num(
+            row.get("voidgrubs_enemy_at_31"), 0.0
         )
+        inhib_diff = _num(row.get("inhibs_team_at_31"), 0.0) - _num(
+            row.get("inhibs_enemy_at_31"), 0.0
+        )
+        diff = (
+            dr_diff
+            + 1.5 * br_diff
+            + 0.35 * tw_diff
+            + 0.20 * grubs_diff
+            + 1.2 * inhib_diff
+        )
+        macro_adj = 4.5 * math.tanh(diff / 4.5)
         O_raw += macro_adj
+
+    team_objective_bounties = _num(
+        row.get("team_objective_bounties_total"), 0.0
+    )
+    if team_objective_bounties > 0.0 and allies_gd15 < -500.0:
+        O_raw += 2.5 * math.tanh(team_objective_bounties / 1000.0)
 
     O_score = _clip(O_raw)
 
@@ -1262,11 +1343,10 @@ def calculate_match_cpi(row: dict) -> dict:
     )
 
     # Контекст силы 4 союзников к 15-й минуте
-    allies_gd15 = team_gd15 - gd15
     team_ctx = 0.0
     if allies_gd15 < -1000 and D_score >= 45.0:
         team_ctx = 5.0 * math.tanh((-allies_gd15 - 1000.0) / 4000.0)
-    elif allies_gd15 > 1500:
+    elif allies_gd15 > 1500 and base_cpi < 58.0:
         team_ctx = -3.5 * math.tanh((allies_gd15 - 1500.0) / 4500.0)
 
     final_score = max(
@@ -1286,6 +1366,7 @@ def calculate_match_cpi(row: dict) -> dict:
             "dgr": round(dgr, 2),
             "weak_link_pen": round(weak_link_pen, 1),
             "team_context_adj": round(team_ctx, 1),
+            "bounty_adj": round(bounty_adj, 1),
         },
     }
 
@@ -1320,6 +1401,7 @@ def attach_cpi_columns(df: pd.DataFrame) -> pd.DataFrame:
         "dgr": "cpi_dgr",
         "weak_link_pen": "cpi_weak_link_pen",
         "team_context_adj": "cpi_team_context",
+        "bounty_adj": "cpi_bounty_adj",
     }
     for src, dest in modifier_map.items():
         work[dest] = [
@@ -1339,13 +1421,25 @@ def _fmt_optional(value, digits: int = 1) -> str:
 
 def build_cpi_explanation(rows: list[dict]) -> str:
     lines = [
-        "CPI (Composite Performance Index) — оценка 0..100.",
+        "CPI v2.0 (Composite Performance Index) — оценка 0..100.",
         "56 = эталон Emerald-Diamond+, выше — лучше.",
         "Формула: L×wL + E×wE + C×wC + D×wD + O×wO − weak-link penalty + team context.",
         "L — Laning, E — Economy, C — Combat, D — Discipline, O — Objectives.",
         "Веса: Bot 0.22/0.24/0.24/0.18/0.12 · Mid 0.22/0.20/0.28/0.16/0.14 · "
         "Top 0.24/0.18/0.22/0.16/0.20 · Jungle 0.18/0.15/0.29/0.16/0.22 · "
         "Support 0.18/0.05/0.30/0.17/0.30.",
+        "L v2.0: двусторонняя контекстная поправка gold diff @15 на союзников "
+        "(Bot/Support/остальные), модификатор пластин 3·tanh(Δplates/2.5), "
+        "штраф +2.5 за роумы оппонента без ответа на линии.",
+        "E v2.0: штраф за небэк масштабируется числом смертей "
+        "(1 смерть — мягко, 3+ — работает в полную силу).",
+        "C v2.0: у Bot/Mid веса DPM 0.42 / KP 0.28 / KDA 0.24 / CC 0.06; "
+        "клатч-баунти: личные стрики (до +3) и присутствие в командных "
+        "баунти-файтах (60% = 0, до ±3).",
+        "O v2.0: макро-поправка по драконам/баронам/башням/войдграбам/ингибаторам "
+        "и камбэк-бонус за объективные баунти при просадке союзников.",
+        "team context: бонус при просадке союзников; штраф за сильных союзников — "
+        "только при base CPI < 58.",
         "",
         f"Матчи ({len(rows)}):",
     ]
@@ -1368,6 +1462,11 @@ def build_cpi_explanation(rows: list[dict]) -> str:
         if team is not None and not pd.isna(team) and float(team) > 0:
             team_text = f"+{team_text}"
 
+        bounty = row.get("cpi_bounty_adj")
+        bounty_text = _fmt_optional(bounty)
+        if bounty is not None and not pd.isna(bounty) and float(bounty) > 0:
+            bounty_text = f"+{bounty_text}"
+
         lines.append(
             f"{match_id} — CPI {_fmt_optional(score)} | "
             f"L {_fmt_optional(row.get('cpi_laning'))} · "
@@ -1376,6 +1475,7 @@ def build_cpi_explanation(rows: list[dict]) -> str:
             f"D {_fmt_optional(row.get('cpi_discipline'))} · "
             f"O {_fmt_optional(row.get('cpi_objectives'))} | "
             f"weak-link {weak_text} · team {team_text} · "
+            f"bounty {bounty_text} · "
             f"DGR {_fmt_optional(row.get('cpi_dgr'), 2)}"
         )
     return "\n".join(lines)
