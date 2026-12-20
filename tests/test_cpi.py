@@ -1,4 +1,4 @@
-"""Unit tests for CPI v2.0 in dashboard/app.py."""
+"""Unit tests for CPI in dashboard/app.py."""
 
 import unittest
 
@@ -128,10 +128,10 @@ def weak_row(**overrides):
     return make_row(**base)
 
 
-class CpiV2Tests(unittest.TestCase):
+class CpiTests(unittest.TestCase):
     def test_old_csv_without_new_columns_still_works(self):
         row = make_row()
-        # Explicitly ensure new CPI v2.0 columns are absent.
+        # Explicitly ensure newer CPI columns are absent.
         for key in (
             "opp_kills_on_teammates_at_15",
             "team_bounties_presence_pct",
@@ -221,10 +221,11 @@ class CpiV2Tests(unittest.TestCase):
             one_death["pillars"]["E_economy"],
         )
 
-    def test_explanation_mentions_v2_features(self):
+    def test_explanation_mentions_current_cpi_features(self):
         row = attach_cpi_columns(pd.DataFrame([make_row()])).iloc[0].to_dict()
         text = build_cpi_explanation([row])
-        self.assertIn("CPI v2.0", text)
+        self.assertIn("CPI (Composite Performance Index)", text)
+        self.assertNotIn("v2.0", text)
         self.assertIn("DPM 0.42", text)
         self.assertIn("баунти", text)
         self.assertIn("base CPI < 58", text)

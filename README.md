@@ -8,7 +8,7 @@
 [![pytest](https://img.shields.io/badge/tested_with-pytest-0A9EDC?logo=pytest&logoColor=white)](https://pytest.org/)
 [![Tests](https://github.com/Clepfeed/lol-match-analytics/actions/workflows/tests.yml/badge.svg)](https://github.com/Clepfeed/lol-match-analytics/actions/workflows/tests.yml)
 
-LoL Match Analytics is a local-first toolkit for collecting, enriching, and exploring League of Legends match history. It fetches matches through the Riot API, caches raw JSON and Data Dragon assets on disk, computes a rich per-match metric set and a five-factor performance index (CPI v2.0), exports CSV/XLSX reports safely, and serves an interactive Flask dashboard backed by Chart.js.
+LoL Match Analytics is a local-first toolkit for collecting, enriching, and exploring League of Legends match history. It fetches matches through the Riot API, caches raw JSON and Data Dragon assets on disk, computes a rich per-match metric set and a five-factor performance index (CPI), exports CSV/XLSX reports safely, and serves an interactive Flask dashboard backed by Chart.js.
 
 ## Key Features
 
@@ -19,10 +19,10 @@ LoL Match Analytics is a local-first toolkit for collecting, enriching, and expl
 - **140+ engineered metrics**: per-match stats covering laning, economy, combat, vision, objectives, deaths, item spikes, level-6 timings, gold/CS/level differences at 15 and 31 minutes, opponent context, team-context gold diffs, kill and objective bounties, and more.
 - **Timeline precision**: timeline frames are matched by real timestamps (nearest frame within 30 seconds for 15m/31m snapshots, at-or-before frame for unspent gold on death), `reached_31m` requires an actual frame near 31 minutes, and objective death timing accounts for Horde and Atakhan.
 - **Team bounty tracking**: extracts personal shutdowns, team kill bounties, whether the player was present in fights around teammates' shutdowns, objective bounties, and team bounty presence percentage.
-- **CPI v2.0 (Composite Performance Index)**: a role-aware five-factor score built from Laning (L), Economy (E), Combat (C), Discipline (D), and Objectives (O), with role-specific weights, weak-link penalties, team-context adjustments, plate modifiers, death-weighted reset penalties, clutch-bounty impact, and objective comeback bonuses.
+- **CPI (Composite Performance Index)**: a role-aware five-factor score built from Laning (L), Economy (E), Combat (C), Discipline (D), and Objectives (O), with role-specific weights, weak-link penalties, team-context adjustments, plate modifiers, death-weighted reset penalties, clutch-bounty impact, and objective comeback bonuses.
 - **Interactive dashboard**: Flask backend plus Vanilla JS and Chart.js 4.4 for dataset selection, filtering, sorting, winrate/KDA/CS/damage charts, champion and role analytics, full match drill-downs with CPI breakdowns (including bounty impact), responsive W/L form pills, theme palettes, and CSV/XLSX/CPI exports.
 - **System tray support**: optional background mode with `pystray` and a tray icon (powered by Pillow), including a hidden Windows launcher that redirects output to a log file.
-- **Tested offline**: 23 pytest/unittest tests cover config parsing, timeline parsing, timeline frame selection, team bounties, death timing, fallback/cache behavior, and CPI v2.0 — no Riot API key required. CI runs them on GitHub Actions for Python 3.11 and 3.12.
+- **Tested offline**: 23 pytest/unittest tests cover config parsing, timeline parsing, timeline frame selection, team bounties, death timing, fallback/cache behavior, and CPI — no Riot API key required. CI runs them on GitHub Actions for Python 3.11 and 3.12.
 
 ## Architecture & Data Flow
 
@@ -51,7 +51,7 @@ Flask Dashboard + Chart.js (dashboard/app.py, dashboard/static/)
 
 High-level path: `Riot API -> Account Cache -> Rate Limiter & Cache -> Timeline/CPI Pipeline -> CSV/XLSX -> Flask Dashboard (Chart.js)`.
 
-### How CPI v2.0 Is Calculated
+### How CPI Is Calculated
 
 ```text
 CPI = L×wL + E×wE + C×wC + D×wD + O×wO
@@ -66,6 +66,8 @@ CPI = L×wL + E×wE + C×wC + D×wD + O×wO
 - **O — Objectives**: turret damage, plates, vision, dragons/barons/towers/voidgrubs/inhibitors, plus a comeback bonus for objective bounties when allies are behind at 15 minutes.
 - **Team context**: a bonus when allies are behind; the penalty for strong allies applies only when base CPI is below 58.
 - **Validity**: CPI is not calculated for remakes/short games under 10 minutes (600 seconds) or non-Summoner's Rift queues. Role weights: Bot `0.22/0.24/0.24/0.18/0.12`, Mid `0.22/0.20/0.28/0.16/0.14`, Top `0.24/0.18/0.22/0.16/0.20`, Jungle `0.18/0.15/0.29/0.16/0.22`, Support `0.18/0.05/0.30/0.17/0.30` (L/E/C/D/O). `56` is the Emerald-Diamond+ reference level; higher is better.
+
+See the Wiki for the full [CPI & Metrics](https://github.com/Clepfeed/lol-match-analytics/wiki/CPI-and-Metrics) reference and [Patch Notes](https://github.com/Clepfeed/lol-match-analytics/wiki/Patch-Notes) history.
 
 ### Project Structure
 
@@ -84,7 +86,7 @@ lol-match-analytics/
 │   └── workflows/
 │       └── tests.yml               # GitHub Actions pytest workflow
 ├── dashboard/
-│   ├── app.py                      # Flask backend, metrics, CPI v2.0, exports
+│   ├── app.py                      # Flask backend, metrics, CPI, exports
 │   ├── run_dashboard.bat           # Windows visible launcher
 │   ├── run_dashboard_hidden.bat    # Windows tray launcher
 │   ├── run_dashboard_hidden.vbs    # Windows hidden VBS wrapper
@@ -100,7 +102,7 @@ lol-match-analytics/
 │   ├── conftest.py
 │   ├── test_config.py              # Config parsing and filename tests
 │   ├── test_timeline.py            # Offline timeline parser tests
-│   ├── test_cpi.py                 # CPI v2.0 formula and compatibility tests
+│   ├── test_cpi.py                 # CPI formula and compatibility tests
 │   └── test_date_range.py          # Frames, bounties, death timing, cache/fallback tests
 └── docs/
     └── images/                     # UI screenshots for README
@@ -114,7 +116,7 @@ lol-match-analytics/
 
 ![Match details with CPI breakdown](docs/images/match_details_cpi.png)
 
-*Match details: CPI v2.0 breakdown with bounty/clutch impact, team compositions, inventory, and timeline-derived metrics.*
+*Match details: CPI breakdown with bounty/clutch impact, team compositions, inventory, and timeline-derived metrics.*
 
 More UI demonstrations — filters, multi-sort, champion pages, CPI export and explanation, fetch modal, palette, and charts — are available in the **[Screenshot Gallery](https://github.com/Clepfeed/lol-match-analytics/wiki/Screenshot-Gallery)** on the Wiki. Process diagrams live on dedicated Wiki pages: **[Data Collection Diagrams](https://github.com/Clepfeed/lol-match-analytics/wiki/Data-Collection-Diagrams)**, **[CPI Pipeline Diagrams](https://github.com/Clepfeed/lol-match-analytics/wiki/CPI-Pipeline-Diagrams)**, and **[Dashboard Flow Diagrams](https://github.com/Clepfeed/lol-match-analytics/wiki/Dashboard-Flow-Diagrams)**.
 
@@ -175,7 +177,7 @@ Useful options include `--count`, `--queue` (`solo`, `ranked`, `normal`, `both`,
 python dashboard/app.py
 ```
 
-The dashboard reads every CSV in `exports/`, serves the UI at `http://127.0.0.1:8765` by default, and opens it in your browser. Useful flags: `--port 8765`, `--no-browser`, and `--tray`. Raw Riot cache and the PID file live in `.cache/`, and logs go to `logs/`. The UI includes a responsive W/L form widget, inline CPI v2.0 explanations, and a bounty/clutch modifier in match details.
+The dashboard reads every CSV in `exports/`, serves the UI at `http://127.0.0.1:8765` by default, and opens it in your browser. Useful flags: `--port 8765`, `--no-browser`, and `--tray`. Raw Riot cache and the PID file live in `.cache/`, and logs go to `logs/`. The UI includes a responsive W/L form widget, inline CPI explanations, and a bounty/clutch modifier in match details.
 
 ### 5. Run tests
 
