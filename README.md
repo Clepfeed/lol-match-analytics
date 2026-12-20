@@ -110,11 +110,11 @@ lol-match-analytics/
 
 ![Dashboard overview](docs/images/dashboard_overview.png)
 
-*Dashboard overview: profile summary, charts, filters, and match history.*
+*Dashboard overview: profile summary, performance charts, aggregated champion/role stats, and filters.*
 
 ![Match details with CPI breakdown](docs/images/match_details_cpi.png)
 
-*Match details: team compositions, timeline-derived metrics, and the five-factor CPI v2.0 breakdown.*
+*Match details: CPI v2.0 breakdown with bounty/clutch impact, team compositions, inventory, and timeline-derived metrics.*
 
 ## Quick Start
 
