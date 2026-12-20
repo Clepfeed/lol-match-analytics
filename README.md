@@ -116,6 +116,8 @@ lol-match-analytics/
 
 *Match details: CPI v2.0 breakdown with bounty/clutch impact, team compositions, inventory, and timeline-derived metrics.*
 
+More UI demonstrations — filters, multi-sort, champion pages, CPI export and explanation, fetch modal, palette, and charts — are available in the **[Screenshot Gallery](https://github.com/Clepfeed/lol-match-analytics/wiki/Screenshot-Gallery)** on the Wiki. Process diagrams live on dedicated Wiki pages: **[Data Collection Diagrams](https://github.com/Clepfeed/lol-match-analytics/wiki/Data-Collection-Diagrams)**, **[CPI Pipeline Diagrams](https://github.com/Clepfeed/lol-match-analytics/wiki/CPI-Pipeline-Diagrams)**, and **[Dashboard Flow Diagrams](https://github.com/Clepfeed/lol-match-analytics/wiki/Dashboard-Flow-Diagrams)**.
+
 ## Quick Start
 
 ### Prerequisites
