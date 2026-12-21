@@ -1,3 +1,11 @@
+[project]
+name = "lol-match-analytics"
+version = "0.1.0"
+description = "Local-first toolkit for collecting, enriching, and exploring League of Legends match history"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "AGPL-3.0-only"
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 python_files = ["test_*.py"]

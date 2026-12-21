@@ -7,6 +7,7 @@
 [![Riot API](https://img.shields.io/badge/Riot_API-account--v1_%2B_match--v5-D32936)](https://developer.riotgames.com/apis)
 [![pytest](https://img.shields.io/badge/tested_with-pytest-0A9EDC?logo=pytest&logoColor=white)](https://pytest.org/)
 [![Tests](https://github.com/Clepfeed/lol-match-analytics/actions/workflows/tests.yml/badge.svg)](https://github.com/Clepfeed/lol-match-analytics/actions/workflows/tests.yml)
+[![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](https://www.gnu.org/licenses/agpl-3.0)
 
 LoL Match Analytics is a local-first toolkit for collecting, enriching, and exploring League of Legends match history. It fetches matches through the Riot API, caches raw JSON and Data Dragon assets on disk, computes a rich per-match metric set and a five-factor performance index (CPI), exports CSV/XLSX reports safely, and serves an interactive Flask dashboard backed by Chart.js.
 
@@ -97,7 +98,7 @@ lol-match-analytics/
 ├── params.example.txt              # Configuration template
 ├── requirements.txt                # Python dependencies
 ├── pyproject.toml                  # pytest configuration
-├── LICENSE                         # MIT License
+├── LICENSE                         # GNU AGPL-3.0
 ├── README.md
 ├── run.bat                         # Windows launcher (CLI)
 ├── run_date_range.bat              # Windows launcher (date-range CLI)
@@ -241,6 +242,10 @@ The Python CLI and Flask dashboard are cross-platform: on macOS and Linux, invok
 
 ## Legal & Security
 
+**Riot Games Legal Jibber Jabber notice:**
+
+LoL Match Analytics was created under Riot Games' "Legal Jibber Jabber" policy using assets owned by Riot Games. Riot Games does not endorse or sponsor this project.
+
 **Riot Games Fan Content Disclaimer:** LoL Match Analytics isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games and all associated properties are trademarks or registered trademarks of Riot Games, Inc.
 
 **Security notes:**
@@ -251,4 +256,12 @@ The Python CLI and Flask dashboard are cross-platform: on macOS and Linux, invok
 
 ## License
 
-Released under the [MIT License](LICENSE). Copyright (c) 2026 Alexey Shamyna.
+The original source code in this repository is licensed under the [GNU Affero General Public License v3.0](LICENSE) (`AGPL-3.0-only`). Copyright (c) 2026 Alexey Shamyna.
+
+You are free to test, study, modify, and contribute to the project (including via pull requests), provided that any derivative work is distributed under the same license and its complete corresponding source code is made available, including when the work is offered to users over a network (AGPL-3.0 Section 13).
+
+Commercial or closed-source use outside the terms of AGPL-3.0 is prohibited without separate permission from the author.
+
+**Riot Games rights:** The GNU AGPL-3.0 license applies exclusively to the original source code of this project. All League of Legends game assets, names, icons, trademarks, and data belong to Riot Games, Inc. and are governed by Riot Games' Legal Jibber Jabber policy and the Riot Games API Terms. Any derivative work that uses Riot Games data or assets must also comply with Riot Games' rules.
+
+**Third-party components:** The bundled Chart.js library in `dashboard/static/vendor/chart.umd.min.js` remains under its own MIT license.
