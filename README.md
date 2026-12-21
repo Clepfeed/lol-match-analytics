@@ -88,6 +88,7 @@ See the Wiki for the full [CPI & Metrics](https://github.com/Clepfeed/lol-match-
 ```text
 lol-match-analytics/
 ├── match_core/
+│   ├── __init__.py
 │   ├── schema.py                   # 141-column schema, numeric/bool lists, UI hidden fields
 │   ├── config.py                   # params.txt, aliases, .env/API key, dashboard settings
 │   ├── riot_api.py                 # rate limiter, Riot API client, caches, account identity
@@ -239,6 +240,10 @@ The `.bat` and `.vbs` files are **Windows-only** convenience launchers:
 - `dashboard\stop_dashboard.bat` — stop the background dashboard via `.cache/dashboard.pid`.
 
 The Python CLI and Flask dashboard are cross-platform: on macOS and Linux, invoke `python main.py`, `python main_date_range.py`, and `python dashboard/app.py` directly.
+
+## Related Projects
+
+- **[lol-ml-cpi-analyzer](https://github.com/Clepfeed/lol-ml-cpi-analyzer)** — a research laboratory for player-rating experiments built on the same match data: CPI heuristic benchmarks, baseline ML models, and validation metrics.
 
 ## Legal & Security
 
