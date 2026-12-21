@@ -70,6 +70,18 @@ NUMERIC_COLUMNS = [
     "gold_unspent_at_death_avg",
     "bounties_collected",
     "bounties_given",
+    "team_kill_bounties_total",
+    "teammates_bounties_total",
+    "teammates_bounties_with_me",
+    "teammates_bounties_without_me",
+    "team_bounties_with_me",
+    "team_bounties_without_me",
+    "team_bounties_presence_pct",
+    "team_kill_bounties_count",
+    "teammates_bounties_with_me_count",
+    "teammates_bounties_without_me_count",
+    "team_objective_bounties_total",
+    "team_bounties_total",
     "turret_plates_taken",
     "opp_turret_plates_taken",
     "damage_to_turrets",
@@ -101,6 +113,11 @@ NUMERIC_COLUMNS = [
     "kills_at_15",
     "deaths_at_15",
     "assists_at_15",
+    "opp_kills_at_15",
+    "opp_deaths_at_15",
+    "opp_assists_at_15",
+    "opp_kills_on_me_at_15",
+    "opp_kills_on_teammates_at_15",
     "gold_diff_at_15",
     "cs_diff_at_15",
     "level_diff_at_15",
@@ -115,13 +132,25 @@ NUMERIC_COLUMNS = [
     "kills_at_31",
     "deaths_at_31",
     "assists_at_31",
+    "opp_kills_at_31",
+    "opp_deaths_at_31",
+    "opp_assists_at_31",
+    "opp_kills_on_me_at_31",
+    "opp_kills_on_teammates_at_31",
     "cs_at_31",
     "gold_at_31",
     "level_at_31",
     "gold_diff_at_31",
     "cs_diff_at_31",
     "level_diff_at_31",
+    "team_kills_at_31",
+    "team_deaths_at_31",
     "team_gold_diff_at_31",
+    "top_gold_diff_at_31",
+    "jungle_gold_diff_at_31",
+    "mid_gold_diff_at_31",
+    "bottom_gold_diff_at_31",
+    "support_gold_diff_at_31",
     "dragons_team_at_31",
     "dragons_enemy_at_31",
     "barons_team_at_31",
@@ -400,7 +429,10 @@ class Store:
                     df = self.file(path.name)
                     if df.empty:
                         continue
-                    if dataset_meta(path.name, df)["account"] == account:
+                    if (
+                        dataset_meta(path.name, df)["account"].lower()
+                        == str(account).strip().lower()
+                    ):
                         frames.append(df)
             self._main = combine_frames(frames)
         return self._main
@@ -647,14 +679,27 @@ def account_from_filename(name: str) -> str:
         params = read_params()
         if params.get("riot_id"):
             return params["riot_id"]
-    if stem.startswith("stats_"):
-        stem = stem[6:]
-    stem = re.sub(r"_ranked_from_\d{8}(?:_\d{8})?(?:_\d{6})?$", "", stem)
-    stem = re.sub(r"_\d{8}_\d{6}$", "", stem)
+        return stem
+    stem = stem[6:]
+    # Exports get a trailing _YYYYMMDD_HHMMSS timestamp (sometimes more than
+    # once when a timestamped base name collides with an existing file).
+    while re.search(r"_\d{8}_\d{6}$", stem):
+        stem = re.sub(r"_\d{8}_\d{6}$", "", stem)
+    # main_date_range.py names files as
+    # stats_<Name>_<Tag>_<queue>_from_<YYYYMMDD> (+ timestamp above).
+    # Older exports used <queue>_from_<start>_<end>_<time>.
+    stem = re.sub(
+        r"_(?:solo|ranked|normal|both|all)_from_\d{8}"
+        r"(?:_\d{8})?(?:_\d{6})?$",
+        "",
+        stem,
+    )
+    # Legacy date-range exports without a queue token.
+    stem = re.sub(r"_from_\d{8}(?:_\d{8})?(?:_\d{6})?$", "", stem)
     stem = re.sub(r"_\d{8}$", "", stem)
     if "_" in stem:
         base, tag = stem.rsplit("_", 1)
-        if tag.isdigit():
+        if re.fullmatch(r"[A-Za-z0-9]{1,8}", tag):
             return f"{base}#{tag}"
     return stem
 

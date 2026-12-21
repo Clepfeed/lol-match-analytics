@@ -1481,8 +1481,8 @@ def calculate_tilt_metrics(rows: list[dict]) -> list[dict]:
         end_ts = start_ts + duration_ms
 
         if last_game_end_ts is None:
-            row["game_number_in_session"] = 1
             row["minutes_since_last_game"] = None
+            row["game_number_in_session"] = 1
         else:
             diff_minutes = round((start_ts - last_game_end_ts) / (1000 * 60), 1)
             if diff_minutes > 150:

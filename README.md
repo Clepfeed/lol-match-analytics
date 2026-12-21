@@ -22,7 +22,8 @@ LoL Match Analytics is a local-first toolkit for collecting, enriching, and expl
 - **CPI (Composite Performance Index)**: a role-aware five-factor score built from Laning (L), Economy (E), Combat (C), Discipline (D), and Objectives (O), with role-specific weights, weak-link penalties, team-context adjustments, plate modifiers, death-weighted reset penalties, clutch-bounty impact, and objective comeback bonuses.
 - **Interactive dashboard**: Flask backend plus Vanilla JS and Chart.js 4.4 for dataset selection, filtering, sorting, winrate/KDA/CS/damage charts, champion and role analytics, full match drill-downs with CPI breakdowns (including bounty impact), responsive W/L form pills, theme palettes, and CSV/XLSX/CPI exports.
 - **System tray support**: optional background mode with `pystray` and a tray icon (powered by Pillow), including a hidden Windows launcher that redirects output to a log file.
-- **Tested offline**: 23 pytest/unittest tests cover config parsing, timeline parsing, timeline frame selection, team bounties, death timing, fallback/cache behavior, and CPI — no Riot API key required. CI runs them on GitHub Actions for Python 3.11 and 3.12.
+- **Tested offline**: 31 pytest/unittest tests cover config parsing, timeline parsing, timeline frame selection, team bounties, death timing, fallback/cache behavior, CPI, export schema parity, and dashboard account/dataset merging — no Riot API key required. CI runs them on GitHub Actions for Python 3.11 and 3.12.
+- **Schema parity**: the count exporter and date-range exporter share the same row builder, timeline parser, and session metrics, so both always write the same 141 columns in the same order; the dashboard handles both current and legacy CSV schemas.
 
 ## Architecture & Data Flow
 
@@ -103,7 +104,9 @@ lol-match-analytics/
 │   ├── test_config.py              # Config parsing and filename tests
 │   ├── test_timeline.py            # Offline timeline parser tests
 │   ├── test_cpi.py                 # CPI formula and compatibility tests
-│   └── test_date_range.py          # Frames, bounties, death timing, cache/fallback tests
+│   ├── test_date_range.py          # Frames, bounties, death timing, cache/fallback tests
+│   ├── test_export_schema.py       # 141-column schema contract for both exporters + dashboard ingestion
+│   └── test_dashboard_datasets.py  # Account filename parsing and Main-account CSV merging
 └── docs/
     └── images/                     # UI screenshots for README
 ```
@@ -186,6 +189,8 @@ python -m pytest -q
 ```
 
 The test suite is offline and does not require a Riot API key. GitHub Actions runs the same suite on every push and pull request to `main` for Python 3.11 and 3.12.
+
+`tests/test_export_schema.py` is the schema contract: both exporters must write the same 141 columns in the same order, and the dashboard must read/merge both current and legacy CSV schemas. When changing the metric set intentionally, update `EXPECTED_MATCH_COLUMNS` in that test, `NUMERIC_COLUMNS` in `dashboard/app.py`, and the labels in `dashboard/static/app.js`.
 
 ### Windows Launchers
 
