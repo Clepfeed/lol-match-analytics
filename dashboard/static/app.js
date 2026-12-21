@@ -1629,6 +1629,8 @@ function renderMatchRow(m) {
     score === null
       ? "--score:0;--score-color:var(--muted-2)"
       : `--score:${score};--score-color:${color}`;
+  const sessionGame = toNum(m.game_number_in_session);
+  const dateLabel = shortDate(m.game_start_timestamp);
   return `
     <div class="match-row ${m.win ? "win" : "loss"} ${expanded ? "expanded" : ""} ${checked ? "selected" : ""}" data-id="${esc(m.match_id)}">
       <input type="checkbox" class="match-check" ${checked ? "checked" : ""} aria-label="select match">
@@ -1638,7 +1640,9 @@ function renderMatchRow(m) {
         <div class="champ-name">${esc(m.champion)}</div>
         <div class="match-sub">
           <span class="queue-tag">${esc(queue)}</span>
+          ${sessionGame && sessionGame > 0 ? `<span class="session-tag" title="Game number in session">game ${fmt(sessionGame)} in session</span>` : ""}
           <span>${esc(m.duration_formatted || fmtDuration(m.duration_seconds))}</span>
+          <span title="${esc(formatDateTime(m.game_start_timestamp))}">${esc(dateLabel)}</span>
           <span>${formatTime(m.game_start_timestamp)}</span>
           ${m.patch ? `<span>patch ${esc(m.patch)}</span>` : ""}
         </div>

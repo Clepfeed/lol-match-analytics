@@ -215,6 +215,52 @@ def read_csv_file(path: Path) -> pd.DataFrame:
     return df
 
 
+SESSION_GAP_LIMIT_MINUTES = 150.0
+
+
+def recompute_session_metrics(df: pd.DataFrame) -> pd.DataFrame:
+    """Recalculate session columns chronologically across merged datasets.
+
+    Exporter session counters are computed per export batch, so a batch with a
+    single match always reports game #1. When several exports are merged in
+    the dashboard they need to be recomputed as one continuous history.
+    """
+    if df.empty or "game_start_timestamp" not in df.columns:
+        return df
+    if "duration_seconds" not in df.columns:
+        return df
+
+    work = df.copy()
+    starts = pd.to_numeric(work["game_start_timestamp"], errors="coerce")
+    durations = pd.to_numeric(
+        work["duration_seconds"], errors="coerce"
+    ).fillna(0)
+    session_numbers = pd.Series(pd.NA, index=work.index, dtype="Int64")
+    gaps = pd.Series(float("nan"), index=work.index, dtype="float64")
+
+    order = starts[starts.notna()].sort_values(kind="mergesort").index
+    session_num = 1
+    last_end_ts = None
+    for idx in order:
+        start_ts = float(starts.loc[idx])
+        end_ts = start_ts + float(durations.loc[idx]) * 1000.0
+        if last_end_ts is None:
+            session_numbers.loc[idx] = 1
+        else:
+            diff_minutes = round((start_ts - last_end_ts) / 60000.0, 1)
+            if diff_minutes > SESSION_GAP_LIMIT_MINUTES:
+                session_num = 1
+            else:
+                session_num += 1
+                gaps.loc[idx] = max(0.0, diff_minutes)
+            session_numbers.loc[idx] = session_num
+        last_end_ts = end_ts
+
+    work["game_number_in_session"] = session_numbers
+    work["minutes_since_last_game"] = gaps
+    return work
+
+
 def combine_frames(frames: list[pd.DataFrame]) -> pd.DataFrame:
     frames = [f for f in frames if not f.empty]
     if not frames:
@@ -226,6 +272,7 @@ def combine_frames(frames: list[pd.DataFrame]) -> pd.DataFrame:
         ["_non_null", "source_mtime"], ascending=[False, False]
     )
     df = df.drop_duplicates("match_id", keep="first").copy()
+    df = recompute_session_metrics(df)
     df = df.sort_values(
         "game_start_timestamp", ascending=False, na_position="last"
     ).reset_index(drop=True)

@@ -82,6 +82,27 @@ def test_datasets_and_data_endpoints(api_client):
     assert missing.status_code == 404
 
 
+def test_ddragon_version_refreshes_when_versions_file_changes(
+    tmp_path, monkeypatch
+):
+    import os
+
+    cache_dir = tmp_path / "ddragon"
+    cache_dir.mkdir()
+    versions = cache_dir / "versions.json"
+    versions.write_text('["14.21.1"]', encoding="utf-8")
+    os.utime(versions, (1000, 1000))
+    monkeypatch.setattr(dashboard_app, "DDRAGON_DIR", cache_dir)
+    monkeypatch.setattr(dashboard_app, "_ddragon_version_cache", None)
+
+    assert dashboard_app.ddragon_version() == "14.21.1"
+
+    versions.write_text('["16.24.1"]', encoding="utf-8")
+    os.utime(versions, (2000, 2000))
+
+    assert dashboard_app.ddragon_version() == "16.24.1"
+
+
 def test_export_csv_and_xlsx_with_filters(api_client):
     client, _, _ = api_client
 
@@ -94,7 +115,8 @@ def test_export_csv_and_xlsx_with_filters(api_client):
     text = csv_resp.data.decode("utf-8-sig")
     assert "EUW1_1" in text
     assert "EUW1_2" not in text
-    assert "cpi_laning" in text
+    assert "cpi_laning" not in text
+    assert "cpi_combat" not in text
 
     xlsx_resp = client.post(
         "/api/export",
@@ -109,7 +131,7 @@ def test_export_csv_and_xlsx_with_filters(api_client):
     assert "spreadsheetml" in xlsx_resp.mimetype
     df = pd.read_excel(io.BytesIO(xlsx_resp.data))
     assert list(df["match_id"]) == ["EUW1_2"]
-    assert "cpi_combat" in df.columns
+    assert "cpi_combat" not in df.columns
 
     bad_date = client.post(
         "/api/export",

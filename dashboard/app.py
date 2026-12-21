@@ -132,21 +132,38 @@ def update_params_file(settings: dict) -> dict:
 # DataDragon metadata
 # ---------------------------------------------------------------------------
 
-_ddragon_version_cache: str | None = None
+_ddragon_version_cache: tuple[float | None, str] | None = None
 
 
 def ddragon_version() -> str:
+    """Return the newest cached DataDragon version.
+
+    The exporter refreshes ``versions.json`` when a new patch is published.
+    Re-read it whenever its mtime changes so a long-running dashboard picks up
+    the new version instead of serving stale champion/item metadata forever.
+    """
     global _ddragon_version_cache
-    if _ddragon_version_cache:
-        return _ddragon_version_cache
 
     versions_path = DDRAGON_DIR / "versions.json"
+    try:
+        mtime: float | None = versions_path.stat().st_mtime
+    except OSError:
+        mtime = None
+
+    if (
+        mtime is not None
+        and _ddragon_version_cache is not None
+        and _ddragon_version_cache[0] == mtime
+    ):
+        return _ddragon_version_cache[1]
+
     if versions_path.exists():
         try:
             versions = json.loads(versions_path.read_text(encoding="utf-8"))
             if versions:
-                _ddragon_version_cache = versions[0]
-                return _ddragon_version_cache
+                version = str(versions[0])
+                _ddragon_version_cache = (mtime, version)
+                return version
         except Exception:
             pass
 
@@ -161,11 +178,13 @@ def ddragon_version() -> str:
                 key=lambda p: tuple(int(x) for x in p.name.split(".")),
                 reverse=True,
             )
-            _ddragon_version_cache = dirs[0].name
-            return _ddragon_version_cache
+            version = dirs[0].name
+            _ddragon_version_cache = (mtime, version)
+            return version
 
-    _ddragon_version_cache = "14.21.1"
-    return _ddragon_version_cache
+    version = "14.21.1"
+    _ddragon_version_cache = (mtime, version)
+    return version
 
 
 def load_ddragon_json(filename: str, url: str) -> dict | list | None:
@@ -486,7 +505,6 @@ def create_app(exports_dir: Path | None = None, params_file: Path | None = None)
             if column in df.columns
         ]
         df = df.drop(columns=drop)
-        df = attach_cpi_columns(df)
 
         stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
         if fmt == "xlsx":
