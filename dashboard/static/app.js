@@ -226,6 +226,9 @@ const DETAIL_GROUPS = [
       ["opp_kills_on_teammates_at_15", "Opponent kills on teammates @15"],
       ["team_kills_at_15", "Team kills @15"],
       ["team_deaths_at_15", "Team deaths @15"],
+      ["gold_diff_at_15", "Gold diff @15"],
+      ["cs_diff_at_15", "CS diff @15"],
+      ["level_diff_at_15", "Level diff @15"],
       ["team_gold_diff_at_15", "Team gold diff @15"],
       ["top_gold_diff_at_15", "Top gold diff @15"],
       ["jungle_gold_diff_at_15", "Jungle gold diff @15"],
@@ -248,6 +251,20 @@ const DETAIL_GROUPS = [
       ["mid_gold_diff_at_31", "Mid gold diff @31"],
       ["bottom_gold_diff_at_31", "Bottom gold diff @31"],
       ["support_gold_diff_at_31", "Support gold diff @31"],
+      ["reached_31m", "Reached 31m"],
+      ["cs_at_31", "CS @31"],
+      ["gold_at_31", "Gold @31"],
+      ["level_at_31", "Level @31"],
+      ["gold_diff_at_31", "Gold diff @31"],
+      ["cs_diff_at_31", "CS diff @31"],
+      ["level_diff_at_31", "Level diff @31"],
+    ],
+  },
+  {
+    title: "Runes & spells",
+    fields: [
+      ["primary_rune", "Primary rune"],
+      ["summoner_spells", "Summoner spells"],
     ],
   },
   {
@@ -267,6 +284,29 @@ const DETAIL_LABELS = new Map();
 for (const group of DETAIL_GROUPS) {
   for (const [key, label] of group.fields) DETAIL_LABELS.set(key, label);
 }
+
+// Export columns intentionally not rendered in "Other stats": duplicate/header
+// values, raw inventory ids, lineups and service fields. Keep in sync with
+// match_core.schema.UI_DETAIL_HIDDEN_COLUMNS (tests/test_ui_schema_sync.py).
+const DETAIL_HIDDEN_COLUMNS = new Set([
+  "champion",
+  "win",
+  "duration_formatted",
+  "game_start_timestamp",
+  "queue_id",
+  "summoner_spell_1",
+  "summoner_spell_2",
+  "item0",
+  "item1",
+  "item2",
+  "item3",
+  "item4",
+  "item5",
+  "item6",
+  "item7",
+  "my_team",
+  "enemy_team",
+]);
 
 const ALL_STATS_EXCLUDE = new Set([
   "match_id",
@@ -1722,7 +1762,11 @@ function renderDetails(m) {
     .join("");
   const rune = m.primary_rune ? runeIcon(m.primary_rune) : "";
 
-  const known = new Set(["my_team", "enemy_team"]);
+  const known = new Set([
+    ...DETAIL_HIDDEN_COLUMNS,
+    ...ALL_STATS_EXCLUDE,
+    "items",
+  ]);
   const groups = DETAIL_GROUPS.map((group) => {
     const entries = group.fields
       .filter(([key]) => key in m || state.columns.includes(key))
@@ -1734,7 +1778,7 @@ function renderDetails(m) {
   }).filter((g) => g.entries.length);
 
   const other = state.columns
-    .filter((key) => !known.has(key) && !["items", "trinket"].includes(key))
+    .filter((key) => !known.has(key))
     .map((key) => [key, key, formatDetailValue(key, m[key])]);
   if (other.length) groups.push({ title: "Other stats", entries: other });
 

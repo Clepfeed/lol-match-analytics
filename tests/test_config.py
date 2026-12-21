@@ -37,6 +37,30 @@ filename='my_stats'
     }
 
 
+def test_load_params_file_supports_date_and_region_aliases(tmp_path):
+    from_date_path = tmp_path / "date-a.txt"
+    from_date_path.write_text(
+        "from_date=2026-01-01\nuntil_date=2026-02-01\nregion=asia\n",
+        encoding="utf-8",
+    )
+    assert load_params_file(from_date_path) == {
+        "start_date": "2026-01-01",
+        "end_date": "2026-02-01",
+        "region": "asia",
+    }
+
+    since_path = tmp_path / "date-b.txt"
+    since_path.write_text(
+        "since=2026-03-01\nto_date=2026-04-01\ncluster=americas\n",
+        encoding="utf-8",
+    )
+    assert load_params_file(since_path) == {
+        "start_date": "2026-03-01",
+        "end_date": "2026-04-01",
+        "region": "americas",
+    }
+
+
 def test_load_params_file_rejects_lines_without_key_value(tmp_path):
     path = tmp_path / "params.txt"
     path.write_text("api_key=test\nthis line is invalid\n", encoding="utf-8")

@@ -22,7 +22,7 @@ LoL Match Analytics is a local-first toolkit for collecting, enriching, and expl
 - **CPI (Composite Performance Index)**: a role-aware five-factor score built from Laning (L), Economy (E), Combat (C), Discipline (D), and Objectives (O), with role-specific weights, weak-link penalties, team-context adjustments, plate modifiers, death-weighted reset penalties, clutch-bounty impact, and objective comeback bonuses.
 - **Interactive dashboard**: Flask backend plus Vanilla JS and Chart.js 4.4 for dataset selection, filtering, sorting, winrate/KDA/CS/damage charts, champion and role analytics, full match drill-downs with CPI breakdowns (including bounty impact), responsive W/L form pills, theme palettes, and CSV/XLSX/CPI exports.
 - **System tray support**: optional background mode with `pystray` and a tray icon (powered by Pillow), including a hidden Windows launcher that redirects output to a log file.
-- **Tested offline**: 31 pytest/unittest tests cover config parsing, timeline parsing, timeline frame selection, team bounties, death timing, fallback/cache behavior, CPI, export schema parity, and dashboard account/dataset merging — no Riot API key required. CI runs them on GitHub Actions for Python 3.11 and 3.12.
+- **Tested offline**: 45 pytest/unittest tests cover core schema validation, config parsing and CLI precedence, timeline parsing, timeline frame selection, team bounties, death timing, fallback/cache behavior, CPI, export schema parity, UI schema synchronization, Flask dashboard API endpoints, and dashboard account/dataset merging — no Riot API key required. CI runs them on GitHub Actions for Python 3.11 and 3.12 and checks the dashboard JavaScript syntax with `node --check`.
 - **Schema parity**: the count exporter and date-range exporter share the same row builder, timeline parser, and session metrics, so both always write the same 141 columns in the same order; the dashboard handles both current and legacy CSV schemas.
 
 ## Architecture & Data Flow
@@ -41,16 +41,28 @@ Rate Limiter & Cache  <---- Data Dragon assets (.cache/ddragon, 24h version TTL)
 Raw Match + Timeline JSON (.cache/matches, .cache/timelines)
         |
         v
-Timeline / Metrics / CPI Pipeline (main.py, main_date_range.py)
+Timeline / Metrics / CPI Pipeline (match_core/, thin main.py & main_date_range.py)
         |
         v
 CSV / XLSX exports (exports/, backups/)
         |
         v
-Flask Dashboard + Chart.js (dashboard/app.py, dashboard/static/)
+Flask Dashboard + Chart.js (dashboard/cpi.py, store.py, jobs.py, app.py + static/)
 ```
 
 High-level path: `Riot API -> Account Cache -> Rate Limiter & Cache -> Timeline/CPI Pipeline -> CSV/XLSX -> Flask Dashboard (Chart.js)`.
+
+### Shared Core & Dashboard Modules
+
+- `match_core/schema.py` — single source of truth for the 141-column export schema, numeric/boolean column lists, legacy renames/hidden fields, and row order validation.
+- `match_core/config.py` — shared `params.txt` parsing, aliases, API key normalization, environment loading and dashboard settings validation/persistence. Priority: CLI > `params.txt` > env (`.env`) > interactive prompt.
+- `match_core/riot_api.py` — rate limiter, Riot API client, Data Dragon cache (24h TTL), account cache (`.cache/accounts.json`, 24h TTL), region detection and match-id iteration.
+- `match_core/timeline.py` — timeline parser, 15m/31m frame snapshots, kill/objective bounties and shared game constants.
+- `match_core/exporter.py` — row builder, tilt/session metrics, atomic CSV/XLSX export, backups every 25 matches and the shared `process_matches(...)` pipeline used by both CLI scripts.
+- `dashboard/cpi.py` — role-aware CPI calculation, column attachment and explanations.
+- `dashboard/store.py` — CSV loading/normalization (using `match_core.schema`), dataset caching, deduplication, account parsing and export helpers.
+- `dashboard/jobs.py` — background export job status tracking and subprocess orchestration.
+- `dashboard/app.py` — Flask app factory `create_app(...)`, routes, tray/server entry point and test-compatible re-exports.
 
 ### How CPI Is Calculated
 
@@ -74,10 +86,17 @@ See the Wiki for the full [CPI & Metrics](https://github.com/Clepfeed/lol-match-
 
 ```text
 lol-match-analytics/
-├── main.py                         # Collect latest matches by count
-├── main_date_range.py              # Collect all matches in a date range
+├── match_core/
+│   ├── schema.py                   # 141-column schema, numeric/bool lists, UI hidden fields
+│   ├── config.py                   # params.txt, aliases, .env/API key, dashboard settings
+│   ├── riot_api.py                 # rate limiter, Riot API client, caches, account identity
+│   ├── timeline.py                 # timeline metrics, bounties, shared game constants
+│   └── exporter.py                 # build_match_row, process_matches, atomic CSV/XLSX/backups
+├── main.py                         # Thin CLI wrapper: collect latest matches by count
+├── main_date_range.py              # Thin CLI wrapper: collect matches in a local date range
 ├── params.example.txt              # Configuration template
 ├── requirements.txt                # Python dependencies
+├── pyproject.toml                  # pytest configuration
 ├── LICENSE                         # MIT License
 ├── README.md
 ├── run.bat                         # Windows launcher (CLI)
@@ -85,9 +104,12 @@ lol-match-analytics/
 ├── run_silent.vbs                  # Windows silent launcher with dialogs
 ├── .github/
 │   └── workflows/
-│       └── tests.yml               # GitHub Actions pytest workflow
+│       └── tests.yml               # GitHub Actions pytest + node --check workflow
 ├── dashboard/
-│   ├── app.py                      # Flask backend, metrics, CPI, exports
+│   ├── app.py                      # Flask app factory, routes, entry point, re-exports
+│   ├── cpi.py                      # CPI formula, attachment and explanations
+│   ├── store.py                    # CSV store, normalization, export helpers
+│   ├── jobs.py                     # Export job status tracking and subprocess runner
 │   ├── run_dashboard.bat           # Windows visible launcher
 │   ├── run_dashboard_hidden.bat    # Windows tray launcher
 │   ├── run_dashboard_hidden.vbs    # Windows hidden VBS wrapper
@@ -101,11 +123,14 @@ lol-match-analytics/
 │           └── chart.umd.min.js    # Chart.js 4.4.1
 ├── tests/
 │   ├── conftest.py
-│   ├── test_config.py              # Config parsing and filename tests
+│   ├── test_config.py              # Config parsing, aliases and filename tests
+│   ├── test_cli.py                 # CLI flags, precedence and fallback opt-in tests
 │   ├── test_timeline.py            # Offline timeline parser tests
 │   ├── test_cpi.py                 # CPI formula and compatibility tests
 │   ├── test_date_range.py          # Frames, bounties, death timing, cache/fallback tests
 │   ├── test_export_schema.py       # 141-column schema contract for both exporters + dashboard ingestion
+│   ├── test_ui_schema_sync.py      # 100% UI coverage of EXPORT_COLUMNS / no dead keys in app.js
+│   ├── test_dashboard_api.py       # Flask API endpoints, settings, export jobs, legacy CSV
 │   └── test_dashboard_datasets.py  # Account filename parsing and Main-account CSV merging
 └── docs/
     └── images/                     # UI screenshots for README
@@ -190,7 +215,16 @@ python -m pytest -q
 
 The test suite is offline and does not require a Riot API key. GitHub Actions runs the same suite on every push and pull request to `main` for Python 3.11 and 3.12.
 
-`tests/test_export_schema.py` is the schema contract: both exporters must write the same 141 columns in the same order, and the dashboard must read/merge both current and legacy CSV schemas. When changing the metric set intentionally, update `EXPECTED_MATCH_COLUMNS` in that test, `NUMERIC_COLUMNS` in `dashboard/app.py`, and the labels in `dashboard/static/app.js`.
+`tests/test_export_schema.py` is the schema contract: both exporters must write the same 141 columns in the same order as `match_core.schema.EXPORT_COLUMNS`, and the dashboard must read/merge both current and legacy CSV schemas. `tests/test_ui_schema_sync.py` verifies that every export column is either placed in `DETAIL_GROUPS` or explicitly listed in `DETAIL_HIDDEN_COLUMNS` / `UI_DETAIL_HIDDEN_COLUMNS`, with no dead keys in `app.js`.
+
+**Checklist when adding a metric:**
+
+1. Add the column to `EXPORT_COLUMNS` in `match_core/schema.py` (and to `NUMERIC_COLUMNS` or `BOOL_COLUMNS` as appropriate).
+2. Populate it in `build_match_row` (or `parse_timeline_extended`) in `match_core/`; add tests in `tests/test_export_schema.py`, `tests/test_timeline.py` or `tests/test_cpi.py` as needed.
+3. Decide where the UI shows it: add a labeled entry to `DETAIL_GROUPS` in `dashboard/static/app.js`, or list it in both `UI_DETAIL_HIDDEN_COLUMNS` (`match_core/schema.py`) and `DETAIL_HIDDEN_COLUMNS` (`app.js`).
+4. If CPI or another dashboard metric consumes it, update `dashboard/cpi.py` and its tests.
+5. Bump the `app.js?v=...` cache-buster in `dashboard/static/index.html` when JS changes, then run `python -m pytest -q` and `node --check dashboard/static/app.js`.
+6. Update `README.md` / Wiki metric documentation if user-facing behavior changed.
 
 ### Windows Launchers
 
