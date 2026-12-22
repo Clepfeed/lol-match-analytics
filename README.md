@@ -23,7 +23,7 @@ LoL Match Analytics is a local-first toolkit for collecting, enriching, and expl
 - **CPI (Composite Performance Index)**: a role-aware five-factor score built from Laning (L), Economy (E), Combat (C), Discipline (D), and Objectives (O), with role-specific weights, weak-link penalties, team-context adjustments, plate modifiers, death-weighted reset penalties, clutch-bounty impact, and objective comeback bonuses.
 - **Interactive dashboard**: Flask backend plus Vanilla JS and Chart.js 4.4 for dataset selection, filtering, sorting, winrate/KDA/CS/damage charts, champion and role analytics, full match drill-downs with CPI breakdowns (including bounty impact), responsive W/L form pills, theme palettes, and CSV/XLSX/CPI exports.
 - **System tray support**: optional background mode with `pystray` and a tray icon (powered by Pillow), including a hidden Windows launcher that redirects output to a log file.
-- **Tested offline**: 45 pytest/unittest tests cover core schema validation, config parsing and CLI precedence, timeline parsing, timeline frame selection, team bounties, death timing, fallback/cache behavior, CPI, export schema parity, UI schema synchronization, Flask dashboard API endpoints, and dashboard account/dataset merging — no Riot API key required. CI runs them on GitHub Actions for Python 3.11 and 3.12 and checks the dashboard JavaScript syntax with `node --check`.
+- **Tested offline**: 49 pytest/unittest tests cover core schema validation, config parsing and CLI precedence, timeline parsing, timeline frame selection, team bounties, death timing, fallback/cache behavior, CPI, export schema parity, UI schema synchronization, Flask dashboard API endpoints, and dashboard account/dataset merging (including session metric recomputation) — no Riot API key required. CI runs them on GitHub Actions for Python 3.11 and 3.12 and checks the dashboard JavaScript syntax with `node --check`.
 - **Schema parity**: the count exporter and date-range exporter share the same row builder, timeline parser, and session metrics, so both always write the same 141 columns in the same order; the dashboard handles both current and legacy CSV schemas.
 
 ## Architecture & Data Flow
@@ -135,7 +135,7 @@ lol-match-analytics/
 │   ├── test_dashboard_api.py       # Flask API endpoints, settings, export jobs, legacy CSV
 │   └── test_dashboard_datasets.py  # Account filename parsing and Main-account CSV merging
 └── docs/
-    └── images/                     # UI screenshots for README
+    └── images/                     # UI screenshots for README / Wiki
 ```
 
 ## Screenshots
@@ -207,7 +207,7 @@ Useful options include `--count`, `--queue` (`solo`, `ranked`, `normal`, `both`,
 python dashboard/app.py
 ```
 
-The dashboard reads every CSV in `exports/`, serves the UI at `http://127.0.0.1:8765` by default, and opens it in your browser. Useful flags: `--port 8765`, `--no-browser`, and `--tray`. Raw Riot cache and the PID file live in `.cache/`, and logs go to `logs/`. The UI includes a responsive W/L form widget, inline CPI explanations, and a bounty/clutch modifier in match details.
+The dashboard reads every CSV in `exports/`, serves the UI at `http://127.0.0.1:8765` by default, and opens it in your browser. Useful flags: `--port 8765`, `--no-browser`, `--tray`, and `--hidden`. Raw Riot cache and the PID file live in `.cache/`, and logs go to `logs/`. The UI includes a responsive W/L form widget, inline CPI explanations, and a bounty/clutch modifier in match details.
 
 ### 5. Run tests
 
@@ -237,6 +237,7 @@ The `.bat` and `.vbs` files are **Windows-only** convenience launchers:
 - `run_silent.vbs` — silent run with completion/error dialogs.
 - `dashboard\run_dashboard.bat` — dashboard with a visible console.
 - `dashboard\run_dashboard_hidden.bat` — tray mode without a console window.
+- `dashboard\run_dashboard_hidden.vbs` — hidden VBS wrapper around the hidden launcher.
 - `dashboard\stop_dashboard.bat` — stop the background dashboard via `.cache/dashboard.pid`.
 
 The Python CLI and Flask dashboard are cross-platform: on macOS and Linux, invoke `python main.py`, `python main_date_range.py`, and `python dashboard/app.py` directly.
