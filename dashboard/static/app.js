@@ -321,6 +321,12 @@ const ALL_STATS_EXCLUDE = new Set([
   "kill_participation_pct",
   "damage_to_champions",
   "cpi_reason",
+  // Derived dashboard-only fields (already shown elsewhere/not stat cards).
+  "date_key",
+  "date_label",
+  "match_time_local",
+  "result",
+  "queue_short",
   ...Array.from({ length: 8 }, (_, i) => `item${i}`),
 ]);
 
@@ -376,6 +382,9 @@ const state = {
     search: "",
     chart: "winrate",
     allStats: false,
+    selected: new Set(),
+    visibleKeys: [],
+    allGroupCount: 0,
   },
   exportJob: null,
   exportTimer: null,
@@ -870,12 +879,21 @@ function compareValues(a, b) {
   return String(a).localeCompare(String(b), "en", { sensitivity: "base" });
 }
 
+function compareSortedValues(a, b, dir) {
+  const aEmpty = a === null || a === undefined || a === "";
+  const bEmpty = b === null || b === undefined || b === "";
+  if (aEmpty && bEmpty) return 0;
+  // Missing values always go last, regardless of sort direction.
+  if (aEmpty) return 1;
+  if (bEmpty) return -1;
+  const cmp = compareValues(a, b);
+  return dir === "asc" ? cmp : -cmp;
+}
+
 function compareRows(a, b) {
   for (const s of state.sorts) {
-    const av = a[s.field];
-    const bv = b[s.field];
-    const cmp = compareValues(av, bv);
-    if (cmp !== 0) return s.dir === "asc" ? cmp : -cmp;
+    const cmp = compareSortedValues(a[s.field], b[s.field], s.dir);
+    if (cmp !== 0) return cmp;
   }
   return (b.game_start_timestamp || 0) - (a.game_start_timestamp || 0);
 }
@@ -1023,6 +1041,10 @@ function renderSidebar() {
       </div>
     </div>
     <div class="form-pills" id="formPills"></div>
+    <div class="side-chart-head">
+      <span class="side-chart-title"><i class="side-chart-dot"></i>Winrate trend</span>
+      <span class="side-chart-sub">rolling 10 · last ${Math.min(30, all.length)} games</span>
+    </div>
     <div class="side-chart-wrap"><canvas id="sideChart"></canvas></div>
   `;
   renderFormPills(sidebarFormOutcomes);
@@ -1085,11 +1107,13 @@ function renderSideChart(rowsAsc) {
     state.sideChart.destroy();
     state.sideChart = null;
   }
-  const values = rollingAvg(rowsAsc.map((m) => (m.win ? 100 : 0)), 10);
+  const hot = Math.min(30, rowsAsc.length);
+  const windowSize = Math.min(10, Math.max(1, hot));
+  const values = rollingAvg(rowsAsc.map((m) => (m.win ? 100 : 0)), windowSize);
   const labels = rowsAsc.map((m) => shortDate(m.game_start_timestamp));
   const ctx = canvas.getContext("2d");
   const accent = cssVar("--accent") || "#a06bff";
-  const gradient = ctx.createLinearGradient(0, 0, 0, 70);
+  const gradient = ctx.createLinearGradient(0, 0, 0, 92);
   gradient.addColorStop(0, hexToRgba(accent, 0.35));
   gradient.addColorStop(1, hexToRgba(accent, 0));
 
@@ -1099,12 +1123,14 @@ function renderSideChart(rowsAsc) {
       labels,
       datasets: [
         {
+          label: `Winrate (rolling ${windowSize})`,
           data: values,
           borderColor: accent,
           backgroundColor: gradient,
           fill: true,
           borderWidth: 2,
           pointRadius: 0,
+          pointHoverRadius: 3,
           tension: 0.35,
         },
       ],
@@ -1113,10 +1139,52 @@ function renderSideChart(rowsAsc) {
       responsive: true,
       maintainAspectRatio: false,
       animation: false,
-      plugins: { legend: { display: false }, tooltip: { enabled: false } },
+      interaction: { mode: "index", intersect: false },
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          backgroundColor: "#111923",
+          borderColor: "#2b3a4e",
+          borderWidth: 1,
+          titleColor: "#e8eef7",
+          bodyColor: "#c8d3e2",
+          padding: 8,
+          displayColors: false,
+          callbacks: {
+            title: (items) => labels[items[0]?.dataIndex] || "",
+            label: (item) =>
+              `Winrate (${windowSize}): ${fmt(item.parsed.y, 0)}%`,
+          },
+        },
+      },
       scales: {
-        x: { display: false },
-        y: { display: false, min: 0, max: 100 },
+        x: {
+          display: true,
+          grid: { display: false },
+          border: { display: false },
+          ticks: {
+            color: "#637086",
+            font: { size: 9 },
+            maxTicksLimit: 3,
+            maxRotation: 0,
+            autoSkip: true,
+          },
+        },
+        y: {
+          display: true,
+          position: "right",
+          min: 0,
+          max: 100,
+          grid: { color: "rgba(36,48,65,0.45)", drawTicks: false },
+          border: { display: false },
+          ticks: {
+            color: "#637086",
+            font: { size: 9 },
+            stepSize: 50,
+            padding: 4,
+            callback: (value) => `${value}%`,
+          },
+        },
       },
       elements: { line: { capBezierPoints: true } },
     },
@@ -1465,8 +1533,8 @@ function renderStatsTable(rows) {
   groups.sort((a, b) => {
     const av = sort.field === "label" ? (tab === "roles" ? roleLabel(a.key) : a.key) : a.agg[sort.field];
     const bv = sort.field === "label" ? (tab === "roles" ? roleLabel(b.key) : b.key) : b.agg[sort.field];
-    const cmp = compareValues(av, bv);
-    return sort.dir === "asc" ? cmp : -cmp;
+    const cmp = compareSortedValues(av, bv, sort.dir);
+    return cmp ? cmp : 0;
   });
 
   const columns = [
@@ -1825,7 +1893,22 @@ function formatDetailValue(key, value) {
   if (Array.isArray(value)) return esc(value.join(", "));
   if (key === "duration_seconds") return fmtDuration(value);
   if (key === "game_start_timestamp") return formatDateTime(value);
+  if (key === "match_date_utc" || key === "match_date_local") {
+    const d = new Date(value);
+    if (Number.isNaN(d.getTime())) return esc(value);
+    const options = {
+      year: "numeric",
+      month: "short",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+    };
+    if (key === "match_date_utc") options.timeZone = "UTC";
+    const text = d.toLocaleString("en-US", options);
+    return esc(key === "match_date_utc" ? `${text} UTC` : text);
+  }
   if (key === "minutes_since_last_game") return `${fmt(value, 1)} min`;
+  if (key === "item_1_time_diff_vs_opp") return esc(value);
   if (key === "item_1_time_diff_vs_opp_sec") return `${fmtSigned(value, 0)}s`;
   if (key === "cpi_reason") return esc(value);
   if (key === "cpi_weak_link_pen") {
@@ -2191,6 +2274,7 @@ async function loadDataset(id) {
     state.lastN = 0;
     state.selected.clear();
     state.expanded.clear();
+    state.championPage.selected.clear();
     state.visibleCount = 80;
     state.statsSort = { field: "total", dir: "desc" };
     state.chart = "winrate";
@@ -2275,7 +2359,7 @@ async function downloadMatches(ids, label, extra = {}) {
     const stamp = new Date()
       .toISOString()
       .replace(/[-:T]/g, "")
-      .slice(0, 15);
+      .slice(0, 14);
     a.download = `${label}_${stamp}.${format}`;
     document.body.appendChild(a);
     a.click();
@@ -2678,6 +2762,9 @@ function openChampionPage(champion = null) {
   state.championPage.search = "";
   state.championPage.chart = "winrate";
   state.championPage.allStats = false;
+  state.championPage.selected = new Set();
+  state.championPage.visibleKeys = [];
+  state.championPage.allGroupCount = 0;
   $("#championPage").classList.remove("hidden");
   $("#championPage").scrollTop = 0;
   renderChampionPage();
@@ -2778,6 +2865,7 @@ function renderChampionPage() {
   $("#championPageBody").innerHTML = page.champion
     ? renderChampionDetail(champRows, page.champion)
     : renderChampionList(rows);
+  if (!page.champion) updateChampionSelectionUI();
 
   if (page.champion) renderChampionChart(champRows);
   syncChampionTopOffset();
@@ -2844,18 +2932,14 @@ function allStatColumns() {
   return columns;
 }
 
-function renderChampionList(rows) {
+function championListData(rows) {
   const page = state.championPage;
   const agg = aggregate(rows);
-  let groups = groupBy(rows, (m) => m.champion);
-  if (page.search) {
-    const q = page.search.toLowerCase();
-    groups = groups.filter((g) => g.key.toLowerCase().includes(q));
-  }
+  const allGroups = groupBy(rows, (m) => m.champion);
 
   const extraColumns = page.allStats ? allStatColumns() : [];
   if (extraColumns.length) {
-    for (const group of groups) {
+    for (const group of allGroups) {
       const stats = {};
       for (const col of extraColumns) {
         if (col.type === "bool") {
@@ -2869,19 +2953,6 @@ function renderChampionList(rows) {
       group.stats = stats;
     }
   }
-
-  const sort = page.sort;
-  const sortValue = (group, field) => {
-    if (field === "label") return group.key;
-    if (group.stats && Object.prototype.hasOwnProperty.call(group.stats, field)) {
-      return group.stats[field];
-    }
-    return group.agg[field];
-  };
-  groups.sort((a, b) => {
-    const cmp = compareValues(sortValue(a, sort.field), sortValue(b, sort.field));
-    return sort.dir === "asc" ? cmp : -cmp;
-  });
 
   const baseColumns = [
     { key: "label", label: "Champion", type: "text" },
@@ -2899,17 +2970,162 @@ function renderChampionList(rows) {
     ? [...baseColumns, ...extraColumns]
     : baseColumns;
 
-  const header = columns
-    .map((c) => {
-      const active = sort.field === c.key;
-      const arrow = active ? (sort.dir === "asc" ? " ↑" : " ↓") : "";
-      const type = c.type === "bool" ? "number" : c.type;
-      return `<th data-champion-sort="${c.key}" data-type="${type}">${c.label}${arrow}</th>`;
-    })
-    .join("");
+  const sort = page.sort;
+  const sortValue = (group, field) => {
+    if (field === "label") return group.key;
+    if (group.stats && Object.prototype.hasOwnProperty.call(group.stats, field)) {
+      return group.stats[field];
+    }
+    return group.agg[field];
+  };
+  allGroups.sort((a, b) => {
+    const cmp = compareSortedValues(sortValue(a, sort.field), sortValue(b, sort.field), sort.dir);
+    return cmp ? cmp : 0;
+  });
+
+  const query = (page.search || "").trim().toLowerCase();
+  const groups = query
+    ? allGroups.filter((g) => g.key.toLowerCase().includes(query))
+    : allGroups;
+
+  return { agg, allGroups, groups, extraColumns, columns };
+}
+
+function updateChampionSelectionUI() {
+  const page = state.championPage;
+  const visible = page.visibleKeys || [];
+  const selectedVisible = visible.filter((key) => page.selected.has(key)).length;
+  const count = $("#championSelectionCount");
+  if (count) count.textContent = `${page.selected.size} выбрано`;
+  const selectAll = $("#championSelectAll");
+  if (selectAll) {
+    selectAll.checked = visible.length > 0 && selectedVisible === visible.length;
+    selectAll.indeterminate = selectedVisible > 0 && selectedVisible < visible.length;
+  }
+  const selectedBtn = $("#championDownloadSelected");
+  if (selectedBtn) selectedBtn.disabled = page.selected.size === 0;
+  const filteredBtn = $("#championDownloadFiltered");
+  if (filteredBtn) filteredBtn.disabled = visible.length === 0;
+  const allBtn = $("#championDownloadAll");
+  if (allBtn) allBtn.disabled = !(page.allGroupCount > 0);
+}
+
+function csvField(value) {
+  if (value === null || value === undefined) return "";
+  const text = String(value);
+  return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+
+function csvAggNumber(value, digits) {
+  const num = toNum(value);
+  if (num === null) return "";
+  return String(Number(num.toFixed(digits)));
+}
+
+function buildChampionCsv(groups, extraColumns) {
+  const headers = [
+    "Champion",
+    "Games",
+    "Wins",
+    "Losses",
+    "Winrate %",
+    "KDA",
+    "CPI",
+    "CS/M",
+    "Vis/M",
+    "KP %",
+    "Dmg",
+    "GPM",
+    ...extraColumns.map((col) =>
+      col.type === "bool" ? `${col.label} %` : col.label
+    ),
+  ];
+  const lines = [headers.map(csvField).join(",")];
+  for (const g of groups) {
+    const values = [
+      g.key,
+      g.agg.total,
+      g.agg.wins,
+      g.agg.losses,
+      csvAggNumber(g.agg.winrate, 2),
+      csvAggNumber(g.agg.kda, 2),
+      csvAggNumber(g.agg.score, 2),
+      csvAggNumber(g.agg.cspm, 2),
+      csvAggNumber(g.agg.vspm, 2),
+      csvAggNumber(g.agg.kp, 2),
+      csvAggNumber(g.agg.damage, 0),
+      csvAggNumber(g.agg.gpm, 0),
+      ...extraColumns.map((col) => csvAggNumber(g.stats?.[col.key], 2)),
+    ];
+    lines.push(values.map(csvField).join(","));
+  }
+  return lines.join("\r\n") + "\r\n";
+}
+
+function downloadChampionCsv(scope) {
+  const page = state.championPage;
+  const data = championListData(championPeriodRows());
+  let groups;
+  if (scope === "selected") {
+    groups = data.allGroups.filter((g) => page.selected.has(g.key));
+    if (!groups.length) {
+      toast("Сначала выделите чемпионов", true);
+      return;
+    }
+  } else if (scope === "filtered") {
+    groups = data.groups;
+    if (!groups.length) {
+      toast("Нет чемпионов для выгрузки", true);
+      return;
+    }
+  } else {
+    groups = data.allGroups;
+    if (!groups.length) {
+      toast("Нет данных для выгрузки", true);
+      return;
+    }
+  }
+
+  const csv = buildChampionCsv(groups, data.extraColumns);
+  const blob = new Blob(["\ufeff", csv], {
+    type: "text/csv;charset=utf-8;",
+  });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  const stamp = new Date()
+    .toISOString()
+    .replace(/[-:T]/g, "")
+    .slice(0, 14);
+  a.download = `lol_champions_${scope}_${stamp}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
+  toast(`CSV скачан: ${groups.length} чемпионов`);
+}
+
+function renderChampionList(rows) {
+  const page = state.championPage;
+  const { agg, allGroups, groups, extraColumns, columns } = championListData(rows);
+  page.visibleKeys = groups.map((g) => g.key);
+  page.allGroupCount = allGroups.length;
+  const sort = page.sort;
+
+  const header =
+    `<th class="champion-check-col"></th>` +
+    columns
+      .map((c) => {
+        const active = sort.field === c.key;
+        const arrow = active ? (sort.dir === "asc" ? " ↑" : " ↓") : "";
+        const type = c.type === "bool" ? "number" : c.type;
+        return `<th data-champion-sort="${c.key}" data-type="${type}">${c.label}${arrow}</th>`;
+      })
+      .join("");
 
   const body = groups
     .map((g) => {
+      const checked = page.selected.has(g.key);
       const extraCells = extraColumns
         .map((col) => {
           const value = g.stats?.[col.key];
@@ -2923,7 +3139,8 @@ function renderChampionList(rows) {
         })
         .join("");
       return `
-      <tr data-champion-open="${esc(g.key)}">
+      <tr class="${checked ? "selected" : ""}" data-champion-open="${esc(g.key)}">
+        <td class="champion-check-cell"><input type="checkbox" class="champion-check" ${checked ? "checked" : ""} aria-label="select champion"></td>
         <td><div class="stats-name"><img src="${championIcon(g.key)}" alt="">${esc(g.key)}</div></td>
         <td>${fmt(g.agg.total)}</td>
         <td style="color:${pctColor(g.agg.winrate)}">${fmtPct(g.agg.winrate, 0)}</td>
@@ -2955,10 +3172,21 @@ function renderChampionList(rows) {
           <input id="championSearch" class="input champion-search" placeholder="Поиск чемпиона..." value="${esc(page.search)}">
         </div>
       </div>
+      <div class="download-bar champion-download-bar">
+        <label class="check-label">
+          <input type="checkbox" id="championSelectAll">
+          <span>Выделить все отфильтрованные</span>
+        </label>
+        <span id="championSelectionCount" class="muted">${page.selected.size} выбрано</span>
+        <span class="spacer"></span>
+        <button id="championDownloadSelected" class="btn btn-primary" type="button" ${page.selected.size ? "" : "disabled"}>Скачать выбранные CSV</button>
+        <button id="championDownloadFiltered" class="btn" type="button" ${groups.length ? "" : "disabled"}>Скачать отфильтрованные CSV</button>
+        <button id="championDownloadAll" class="btn btn-ghost" type="button" ${allGroups.length ? "" : "disabled"}>Скачать все CSV</button>
+      </div>
       <div class="champion-table-wrap">
         <table class="stats-table">
           <thead><tr>${header}</tr></thead>
-          <tbody>${body || `<tr><td colspan="${columns.length}" class="champion-empty">Нет данных за выбранный период</td></tr>`}</tbody>
+          <tbody>${body || `<tr><td colspan="${columns.length + 1}" class="champion-empty">Нет данных за выбранный период</td></tr>`}</tbody>
         </table>
       </div>
     </section>
@@ -3280,6 +3508,7 @@ function bindEvents() {
     const btn = e.target.closest("[data-champion-period]");
     if (!btn) return;
     state.championPage.period = btn.dataset.championPeriod;
+    state.championPage.selected.clear();
     if (state.championPage.period === "custom") {
       const dates = state.matches
         .map((m) => m.date_key)
@@ -3296,9 +3525,26 @@ function bindEvents() {
     state.championPage.start = $("#championStart").value;
     state.championPage.end = $("#championEnd").value;
     state.championPage.period = "custom";
+    state.championPage.selected.clear();
     renderChampionPage();
   });
   $("#championPageBody").addEventListener("click", (e) => {
+    const downloadBtn = e.target.closest(
+      "#championDownloadSelected, #championDownloadFiltered, #championDownloadAll"
+    );
+    if (downloadBtn) {
+      const scope =
+        downloadBtn.id === "championDownloadSelected"
+          ? "selected"
+          : downloadBtn.id === "championDownloadFiltered"
+            ? "filtered"
+            : "all";
+      downloadChampionCsv(scope);
+      return;
+    }
+    if (e.target.closest(".champion-check, #championSelectAll, .champion-download-bar")) {
+      return;
+    }
     if (e.target.closest("#championAllStats")) {
       state.championPage.allStats = !state.championPage.allStats;
       state.championPage.sort = { field: "total", dir: "desc" };
@@ -3342,6 +3588,33 @@ function bindEvents() {
       state.quick.champion = champion;
       state.lastN = 0;
       renderAll();
+    }
+  });
+  $("#championPageBody").addEventListener("change", (e) => {
+    const page = state.championPage;
+    if (e.target.id === "championSelectAll") {
+      const checked = e.target.checked;
+      for (const key of page.visibleKeys || []) {
+        if (checked) page.selected.add(key);
+        else page.selected.delete(key);
+      }
+      $$("#championPageBody .champion-check").forEach((chk) => {
+        const row = chk.closest("[data-champion-open]");
+        const key = row?.dataset.championOpen;
+        chk.checked = Boolean(key && page.selected.has(key));
+        row?.classList.toggle("selected", chk.checked);
+      });
+      updateChampionSelectionUI();
+      return;
+    }
+    if (e.target.classList.contains("champion-check")) {
+      const row = e.target.closest("[data-champion-open]");
+      const key = row?.dataset.championOpen;
+      if (!key) return;
+      if (e.target.checked) page.selected.add(key);
+      else page.selected.delete(key);
+      row.classList.toggle("selected", e.target.checked);
+      updateChampionSelectionUI();
     }
   });
   $("#championPageBody").addEventListener("input", (e) => {

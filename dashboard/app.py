@@ -207,6 +207,32 @@ def load_ddragon_json(filename: str, url: str) -> dict | list | None:
         return None
 
 
+def _build_spell_images(spell_data: dict) -> dict[str, str]:
+    """Map spell name -> standard icon filename.
+
+    DataDragon contains duplicate spell names for alternate modes (for
+    example ``SummonerFlash_Jade.png`` or ``SummonerCherryFlash.png``).
+    Keep the lowest-keyed base entry so the dashboard shows the standard
+    Summoner's Rift icon.
+    """
+    candidates: dict[str, list[tuple[int, int, str]]] = {}
+    for value in spell_data.values():
+        name = value.get("name")
+        image = (value.get("image") or {}).get("full")
+        if not name or not image:
+            continue
+        try:
+            key = int(value.get("key", 10**9))
+        except (TypeError, ValueError):
+            key = 10**9
+        # Prefer base entries with lower key and no mode suffix in filename.
+        has_suffix = 1 if "_" in Path(image).stem else 0
+        candidates.setdefault(name, []).append((key, has_suffix, image))
+    return {
+        name: min(options)[2] for name, options in candidates.items()
+    }
+
+
 def build_meta(df: pd.DataFrame) -> dict:
     version = ddragon_version()
     base = f"https://ddragon.leagueoflegends.com/cdn/{version}"
@@ -285,11 +311,7 @@ def build_meta(df: pd.DataFrame) -> dict:
             "icon": f"{base}/img/champion/{key}.png",
         }
 
-    spell_images = {
-        value.get("name"): value.get("image", {}).get("full")
-        for value in spell_data.values()
-        if value.get("name")
-    }
+    spell_images = _build_spell_images(spell_data)
     used_spells = set()
     for column in ("summoner_spell_1", "summoner_spell_2"):
         if column in df.columns:

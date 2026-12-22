@@ -82,6 +82,63 @@ def test_datasets_and_data_endpoints(api_client):
     assert missing.status_code == 404
 
 
+def test_spell_meta_prefers_standard_icons_over_mode_variants():
+    spell_data = {
+        "SummonerFlash": {
+            "name": "Flash",
+            "key": "4",
+            "image": {"full": "SummonerFlash.png"},
+        },
+        "SummonerFlashJade": {
+            "name": "Flash",
+            "key": "74",
+            "image": {"full": "SummonerFlash_Jade.png"},
+        },
+        "SummonerCherryFlash": {
+            "name": "Flash",
+            "key": "2202",
+            "image": {"full": "SummonerCherryFlash.png"},
+        },
+        "SummonerExhaust": {
+            "name": "Exhaust",
+            "key": "3",
+            "image": {"full": "SummonerExhaust.png"},
+        },
+        "SummonerExhaustJade": {
+            "name": "Exhaust",
+            "key": "73",
+            "image": {"full": "SummonerExhaust_Jade.png"},
+        },
+    }
+    images = dashboard_app._build_spell_images(spell_data)
+    assert images == {
+        "Flash": "SummonerFlash.png",
+        "Exhaust": "SummonerExhaust.png",
+    }
+
+
+def test_local_match_date_keeps_timezone_offset(tmp_path, monkeypatch):
+    from datetime import timedelta, timezone
+
+    import dashboard.store as store_module
+
+    monkeypatch.setattr(
+        store_module, "LOCAL_TZ", timezone(timedelta(hours=3))
+    )
+    path = tmp_path / "match.csv"
+    path.write_text(
+        "match_id,match_date_utc,game_start_timestamp,duration_seconds,"
+        "win,queue_id\n"
+        "EUW1_1,2026-12-21 19:55,1797882943003,1499,True,420\n",
+        encoding="utf-8",
+    )
+    df = dashboard_app.read_csv_file(path)
+    records = dashboard_app.dataframe_to_records(df)
+
+    assert records[0]["match_date_utc"] == "2026-12-21T19:55:00+00:00"
+    assert records[0]["match_date_local"] == "2026-12-21T22:55:00+03:00"
+
+
 def test_ddragon_version_refreshes_when_versions_file_changes(
     tmp_path, monkeypatch
 ):

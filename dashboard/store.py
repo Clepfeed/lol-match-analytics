@@ -549,6 +549,17 @@ def dataframe_to_records(df: pd.DataFrame) -> list[dict]:
     ]
     work = work.drop(columns=drop)
 
+    # pandas to_json() converts tz-aware timestamps to UTC, which makes
+    # match_date_local indistinguishable from match_date_utc. Serialize
+    # these columns ourselves to preserve their offsets.
+    for column in ("match_date_utc", "match_date_local"):
+        if column in work.columns and pd.api.types.is_datetime64_any_dtype(
+            work[column]
+        ):
+            work[column] = work[column].map(
+                lambda value: value.isoformat() if pd.notna(value) else None
+            )
+
     return json.loads(
         work.to_json(orient="records", date_format="iso", force_ascii=False)
     )

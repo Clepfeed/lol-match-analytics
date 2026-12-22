@@ -419,9 +419,43 @@ code {
   border-color: color-mix(in srgb, var(--loss) 38%, transparent);
 }
 
+.side-chart-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 12px;
+  color: var(--muted);
+}
+
+.side-chart-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 1.1px;
+  font-weight: 700;
+}
+
+.side-chart-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--accent) 55%, transparent);
+}
+
+.side-chart-sub {
+  color: var(--muted-2);
+  font-size: 9px;
+  white-space: nowrap;
+}
+
 .side-chart-wrap {
-  height: 70px;
-  margin-top: 10px;
+  height: 104px;
+  margin-top: 4px;
   position: relative;
 }
 
@@ -2447,6 +2481,27 @@ input[type="checkbox"] {
 
 .champion-page .stats-table thead th {
   background: #111821;
+}
+
+.champion-check-col,
+.champion-check-cell {
+  width: 28px;
+  padding-left: 4px !important;
+  padding-right: 0 !important;
+}
+
+.champion-check-col {
+  cursor: default !important;
+}
+
+.stats-table tbody tr.selected td {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
+.champion-download-bar {
+  margin: 10px 12px 0;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border-soft);
 }
 
 @media (max-width: 1100px) {
