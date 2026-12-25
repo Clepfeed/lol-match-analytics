@@ -1233,7 +1233,7 @@ input[type="checkbox"] {
 
 .match-row {
   display: grid;
-  grid-template-columns: 20px 4px 50px minmax(150px, 1.15fr) 78px 74px 64px minmax(150px, 1fr) 44px 54px 20px;
+  grid-template-columns: 20px 4px 50px 50px minmax(150px, 1.15fr) 78px 74px 64px minmax(150px, 1fr) 44px 54px 20px;
   gap: 9px;
   align-items: center;
   padding: 9px 11px 9px 8px;
@@ -1283,6 +1283,23 @@ input[type="checkbox"] {
   object-fit: cover;
   background: #1b2431;
   border: 1px solid #2b3a4e;
+}
+
+.spells {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-width: 0;
+}
+
+.spells img {
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+  border: 1px solid #2b3a4e;
+  background: #1b2431;
+  object-fit: cover;
 }
 
 .match-main {
@@ -1761,7 +1778,7 @@ input[type="checkbox"] {
   }
 
   .match-row {
-    grid-template-columns: 20px 4px 48px minmax(140px, 1fr) 70px 70px 60px minmax(120px, 0.9fr) 40px 50px 18px;
+    grid-template-columns: 20px 4px 48px 48px minmax(140px, 1fr) 70px 70px 60px minmax(120px, 0.9fr) 40px 50px 18px;
     gap: 7px;
   }
 
@@ -1809,6 +1826,7 @@ input[type="checkbox"] {
     grid-template-columns: 18px 4px 44px minmax(0, 1fr) 64px 64px 54px 44px 18px;
   }
 
+  .match-row .spells,
   .match-row .items,
   .match-row .opponent {
     display: none;

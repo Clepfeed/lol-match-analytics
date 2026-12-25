@@ -692,10 +692,10 @@ function itemIcon(id, extraClass = "") {
   return `<img class="${extraClass}" src="${info?.icon || PLACEHOLDER}" title="${esc(info?.name || `Item ${id}`)}" alt="">`;
 }
 
-function spellIcon(name) {
+function spellIcon(name, extraClass = "") {
   const info = state.meta.spells?.[name];
   return info
-    ? `<img src="${info.icon}" title="${esc(name)}" alt="">`
+    ? `<img${extraClass ? ` class="${extraClass}"` : ""} src="${info.icon}" title="${esc(name)}" alt="">`
     : "";
 }
 
@@ -1683,6 +1683,9 @@ function renderMatchRow(m) {
   const items = itemIds.map((id) => itemIcon(id)).join("");
   const itemClass = itemIds.length >= 7 ? "items many" : "items";
   const trinket = toNum(m.trinket) > 0 ? itemIcon(m.trinket, "trinket") : "";
+  const spellNames = [m.summoner_spell_1, m.summoner_spell_2].filter(Boolean);
+  const spells = spellNames.map((name) => spellIcon(name)).join("");
+  const spellTitle = spellNames.join(" + ");
   const opponent = m.lane_opponent || "";
   const queue = m.queue_short || m.queue_name || "Other";
   const kda = `${fmt(m.kills)}/${fmt(m.deaths)}/${fmt(m.assists)}`;
@@ -1704,6 +1707,7 @@ function renderMatchRow(m) {
       <input type="checkbox" class="match-check" ${checked ? "checked" : ""} aria-label="select match">
       <div class="result-bar"></div>
       <img class="champ-icon" src="${championIcon(m.champion)}" alt="" title="${esc(m.champion)}">
+      <div class="spells" title="${esc(spellTitle)}" aria-label="Summoner spells: ${esc(spellTitle)}">${spells}</div>
       <div class="match-main">
         <div class="champ-name">${esc(m.champion)}</div>
         <div class="match-sub">
