@@ -2453,6 +2453,18 @@ input[type="checkbox"] {
   font-weight: 650;
 }
 
+.compact-table .combo-name {
+  gap: 4px;
+}
+
+.compact-table .combo-name img {
+  margin-right: 0;
+}
+
+.compact-table .combo-name span {
+  margin-left: 2px;
+}
+
 .compact-table .win {
   color: #8df0bd;
 }

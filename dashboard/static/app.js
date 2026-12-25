@@ -3218,6 +3218,56 @@ function renderChampionDetail(rows, champion) {
     .filter((g) => g.key)
     .sort((a, b) => b.agg.total - a.agg.total);
 
+  const runeMatchups = groupBy(rows, (m) => m.primary_rune).sort(
+    (a, b) => b.agg.total - a.agg.total || b.agg.winrate - a.agg.winrate
+  );
+  const spellMatchups = groupBy(rows, (m) => {
+    const spells = [m.summoner_spell_1, m.summoner_spell_2].filter(Boolean);
+    return spells.length ? spells.join(" + ") : m.summoner_spells;
+  }).sort(
+    (a, b) => b.agg.total - a.agg.total || b.agg.winrate - a.agg.winrate
+  );
+
+  const comboWinLossTitle = (g) =>
+    `${fmt(g.agg.wins)}W - ${fmt(g.agg.losses)}L`;
+
+  const runeRows = runeMatchups
+    .map((g) => {
+      const icon = runeIcon(g.key) || `<img src="${PLACEHOLDER}" alt="">`;
+      const pick = (g.agg.total / rows.length) * 100;
+      return `
+      <tr title="${esc(comboWinLossTitle(g))}">
+        <td><div class="name">${icon}${esc(g.key)}</div></td>
+        <td>${fmt(g.agg.total)}</td>
+        <td style="color:${pctColor(g.agg.winrate)}">${fmtPct(g.agg.winrate, 0)}</td>
+        <td style="color:${kdaColor(g.agg.kda)}">${fmt(g.agg.kda, 2)}</td>
+        <td>${fmt(g.agg.cspm, 2)}</td>
+        <td>${fmtPct(pick, 0)}</td>
+      </tr>
+    `;
+    })
+    .join("");
+
+  const spellRows = spellMatchups
+    .map((g) => {
+      const icons = g.key
+        .split(" + ")
+        .map((name) => spellIcon(name) || `<img src="${PLACEHOLDER}" alt="">`)
+        .join("");
+      const pick = (g.agg.total / rows.length) * 100;
+      return `
+      <tr title="${esc(comboWinLossTitle(g))}">
+        <td><div class="name combo-name">${icons}<span>${esc(g.key)}</span></div></td>
+        <td>${fmt(g.agg.total)}</td>
+        <td style="color:${pctColor(g.agg.winrate)}">${fmtPct(g.agg.winrate, 0)}</td>
+        <td style="color:${kdaColor(g.agg.kda)}">${fmt(g.agg.kda, 2)}</td>
+        <td>${fmt(g.agg.cspm, 2)}</td>
+        <td>${fmtPct(pick, 0)}</td>
+      </tr>
+    `;
+    })
+    .join("");
+
   const recent = rows
     .slice()
     .sort((a, b) => b.game_start_timestamp - a.game_start_timestamp)
@@ -3278,6 +3328,38 @@ function renderChampionDetail(rows, champion) {
       </div>
       <div class="champion-chart-wrap"><canvas id="championChart"></canvas></div>
     </section>
+
+    <div class="champion-columns">
+      <section class="card">
+        <div class="card-head">
+          <div>
+            <div class="card-title">Rune matchups</div>
+            <div class="card-sub">Винрейт и статистика по основным рунам</div>
+          </div>
+        </div>
+        <div class="champion-table-wrap">
+          <table class="compact-table">
+            <thead><tr><th>Rune</th><th>Games</th><th>WR</th><th>KDA</th><th>CS/M</th><th>Pick</th></tr></thead>
+            <tbody>${runeRows || `<tr><td colspan="6" class="champion-empty">Нет данных</td></tr>`}</tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <div>
+            <div class="card-title">Summoner spell matchups</div>
+            <div class="card-sub">Винрейт по связкам саммонер-спеллов</div>
+          </div>
+        </div>
+        <div class="champion-table-wrap">
+          <table class="compact-table">
+            <thead><tr><th>Spells</th><th>Games</th><th>WR</th><th>KDA</th><th>CS/M</th><th>Pick</th></tr></thead>
+            <tbody>${spellRows || `<tr><td colspan="6" class="champion-empty">Нет данных</td></tr>`}</tbody>
+          </table>
+        </div>
+      </section>
+    </div>
 
     <div class="champion-columns">
       <section class="card">
