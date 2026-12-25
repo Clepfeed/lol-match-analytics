@@ -375,6 +375,7 @@ const state = {
   championPage: {
     open: false,
     champion: null,
+    rowFilter: null,
     period: "all",
     start: null,
     end: null,
@@ -2756,9 +2757,56 @@ function championPeriodLabel() {
   return `Last ${page.period} days`;
 }
 
+function summonerSpellKey(m) {
+  const spells = [m.summoner_spell_1, m.summoner_spell_2].filter(Boolean);
+  return spells.length ? spells.join(" + ") : m.summoner_spells || "";
+}
+
+function championRowFilterMatches(m, filter) {
+  if (!filter) return true;
+  if (filter.type === "rune") return (m.primary_rune || "") === filter.key;
+  if (filter.type === "spells") return summonerSpellKey(m) === filter.key;
+  if (filter.type === "opponent") return (m.lane_opponent || "") === filter.key;
+  return true;
+}
+
+function renderChampionRowFilterBar() {
+  const filter = state.championPage.rowFilter;
+  if (!filter) return "";
+  const labels = {
+    rune: "Rune",
+    spells: "Summoner spells",
+    opponent: "Opponent",
+  };
+  let icons = "";
+  if (filter.type === "rune") {
+    icons = runeIcon(filter.key) || `<img src="${PLACEHOLDER}" alt="">`;
+  } else if (filter.type === "spells") {
+    icons = filter.key
+      .split(" + ")
+      .map((name) => spellIcon(name) || `<img src="${PLACEHOLDER}" alt="">`)
+      .join("");
+  } else if (filter.type === "opponent") {
+    icons = `<img src="${championIcon(filter.key)}" alt="">`;
+  }
+  return `
+    <div class="champion-row-filter">
+      <div class="champion-row-filter-main">
+        <span class="champion-row-filter-label">Фильтр по строке</span>
+        <span class="champion-row-filter-chip">
+          ${icons}
+          <span>${esc(labels[filter.type] || "Filter")}: <strong>${esc(filter.key)}</strong></span>
+        </span>
+      </div>
+      <button class="btn btn-ghost" data-champion-clear-row-filter>Сбросить фильтр</button>
+    </div>
+  `;
+}
+
 function openChampionPage(champion = null) {
   state.championPage.open = true;
   state.championPage.champion = champion;
+  state.championPage.rowFilter = null;
   state.championPage.period = "all";
   state.championPage.start = null;
   state.championPage.end = null;
@@ -2776,6 +2824,7 @@ function openChampionPage(champion = null) {
 
 function closeChampionPage() {
   state.championPage.open = false;
+  state.championPage.rowFilter = null;
   $("#championPage").classList.add("hidden");
   if (state.championChart) {
     state.championChart.destroy();
@@ -2840,9 +2889,14 @@ function championSummaryCards(agg) {
 function renderChampionPage() {
   const page = state.championPage;
   const rows = championPeriodRows();
-  const champRows = page.champion
+  let champRows = page.champion
     ? rows.filter((m) => m.champion === page.champion)
     : rows;
+  if (page.champion && page.rowFilter) {
+    champRows = champRows.filter((m) =>
+      championRowFilterMatches(m, page.rowFilter)
+    );
+  }
 
   $("#championPageTitle").textContent = page.champion || "Champion stats";
   $("#championPageSub").textContent = `${championPeriodLabel()} · ${fmt(champRows.length)} games · ${state.datasetMeta?.label || ""}`;
@@ -3199,8 +3253,29 @@ function renderChampionList(rows) {
 
 function renderChampionDetail(rows, champion) {
   const agg = aggregate(rows);
+  const rowFilterBar = renderChampionRowFilterBar();
+  const activeRowFilter = state.championPage.rowFilter;
+  const isActiveRow = (type, key) =>
+    activeRowFilter &&
+    activeRowFilter.type === type &&
+    activeRowFilter.key === key;
+  const heroHtml = `
+    <div class="champion-hero">
+      <img src="${championIcon(champion)}" alt="">
+      <div>
+        <div class="champion-hero-name">${esc(champion)}</div>
+        <div class="champion-hero-sub">${esc(championPeriodLabel())} · ${fmt(agg.total)} games · ${fmtPct(agg.winrate, 0)} WR · ${fmt(agg.kda, 2)} KDA</div>
+      </div>
+      <span class="spacer"></span>
+      <button class="btn" data-champion-filter>Показать в истории</button>
+    </div>
+  `;
+
   if (!rows.length) {
-    return `<div class="champion-empty">Нет матчей на ${esc(champion)} за выбранный период.</div>`;
+    const emptyText = activeRowFilter
+      ? `Нет матчей на ${esc(champion)} с этим фильтром за выбранный период.`
+      : `Нет матчей на ${esc(champion)} за выбранный период.`;
+    return `${heroHtml}${rowFilterBar}<div class="champion-empty">${emptyText}</div>`;
   }
 
   const chartTabs = [
@@ -3221,10 +3296,7 @@ function renderChampionDetail(rows, champion) {
   const runeMatchups = groupBy(rows, (m) => m.primary_rune).sort(
     (a, b) => b.agg.total - a.agg.total || b.agg.winrate - a.agg.winrate
   );
-  const spellMatchups = groupBy(rows, (m) => {
-    const spells = [m.summoner_spell_1, m.summoner_spell_2].filter(Boolean);
-    return spells.length ? spells.join(" + ") : m.summoner_spells;
-  }).sort(
+  const spellMatchups = groupBy(rows, summonerSpellKey).sort(
     (a, b) => b.agg.total - a.agg.total || b.agg.winrate - a.agg.winrate
   );
 
@@ -3236,7 +3308,7 @@ function renderChampionDetail(rows, champion) {
       const icon = runeIcon(g.key) || `<img src="${PLACEHOLDER}" alt="">`;
       const pick = (g.agg.total / rows.length) * 100;
       return `
-      <tr title="${esc(comboWinLossTitle(g))}">
+      <tr class="drill-row ${isActiveRow("rune", g.key) ? "active-filter" : ""}" data-champion-drill="rune" data-drill-key="${esc(g.key)}" title="${esc(comboWinLossTitle(g))}. Нажмите, чтобы отфильтровать">
         <td><div class="name">${icon}${esc(g.key)}</div></td>
         <td>${fmt(g.agg.total)}</td>
         <td style="color:${pctColor(g.agg.winrate)}">${fmtPct(g.agg.winrate, 0)}</td>
@@ -3256,7 +3328,7 @@ function renderChampionDetail(rows, champion) {
         .join("");
       const pick = (g.agg.total / rows.length) * 100;
       return `
-      <tr title="${esc(comboWinLossTitle(g))}">
+      <tr class="drill-row ${isActiveRow("spells", g.key) ? "active-filter" : ""}" data-champion-drill="spells" data-drill-key="${esc(g.key)}" title="${esc(comboWinLossTitle(g))}. Нажмите, чтобы отфильтровать">
         <td><div class="name combo-name">${icons}<span>${esc(g.key)}</span></div></td>
         <td>${fmt(g.agg.total)}</td>
         <td style="color:${pctColor(g.agg.winrate)}">${fmtPct(g.agg.winrate, 0)}</td>
@@ -3276,7 +3348,7 @@ function renderChampionDetail(rows, champion) {
   const matchupRows = matchups
     .map(
       (g) => `
-      <tr>
+      <tr class="drill-row ${isActiveRow("opponent", g.key) ? "active-filter" : ""}" data-champion-drill="opponent" data-drill-key="${esc(g.key)}" title="Нажмите, чтобы отфильтровать">
         <td><div class="name"><img src="${championIcon(g.key)}" alt="">${esc(g.key)}</div></td>
         <td>${fmt(g.agg.total)}</td>
         <td style="color:${pctColor(g.agg.winrate)}">${fmtPct(g.agg.winrate, 0)}</td>
@@ -3306,15 +3378,8 @@ function renderChampionDetail(rows, champion) {
     .join("");
 
   return `
-    <div class="champion-hero">
-      <img src="${championIcon(champion)}" alt="">
-      <div>
-        <div class="champion-hero-name">${esc(champion)}</div>
-        <div class="champion-hero-sub">${esc(championPeriodLabel())} · ${fmt(agg.total)} games · ${fmtPct(agg.winrate, 0)} WR · ${fmt(agg.kda, 2)} KDA</div>
-      </div>
-      <span class="spacer"></span>
-      <button class="btn" data-champion-filter>Показать в истории</button>
-    </div>
+    ${heroHtml}
+    ${rowFilterBar}
 
     ${championSummaryCards(agg)}
 
@@ -3333,8 +3398,8 @@ function renderChampionDetail(rows, champion) {
       <section class="card">
         <div class="card-head">
           <div>
-            <div class="card-title">Rune matchups</div>
-            <div class="card-sub">Винрейт и статистика по основным рунам</div>
+            <div class="card-title">Runes</div>
+            <div class="card-sub">Винрейт по основным рунам · клик по строке открывает детализацию</div>
           </div>
         </div>
         <div class="champion-table-wrap">
@@ -3348,8 +3413,8 @@ function renderChampionDetail(rows, champion) {
       <section class="card">
         <div class="card-head">
           <div>
-            <div class="card-title">Summoner spell matchups</div>
-            <div class="card-sub">Винрейт по связкам саммонер-спеллов</div>
+            <div class="card-title">Summoner spells</div>
+            <div class="card-sub">Винрейт по связкам саммонер-спеллов · клик по строке открывает детализацию</div>
           </div>
         </div>
         <div class="champion-table-wrap">
@@ -3365,8 +3430,8 @@ function renderChampionDetail(rows, champion) {
       <section class="card">
         <div class="card-head">
           <div>
-            <div class="card-title">Matchups</div>
-            <div class="card-sub">Против кого играл на этом чемпионе</div>
+            <div class="card-title">Opponents</div>
+            <div class="card-sub">Против кого играл на этом чемпионе · клик по строке открывает детализацию</div>
           </div>
         </div>
         <div class="champion-table-wrap">
@@ -3586,6 +3651,7 @@ function bindEvents() {
   });
   $("#championBack").addEventListener("click", () => {
     state.championPage.champion = null;
+    state.championPage.rowFilter = null;
     state.championPage.search = "";
     $("#championPage").scrollTop = 0;
     renderChampionPage();
@@ -3640,8 +3706,25 @@ function bindEvents() {
     const open = e.target.closest("[data-champion-open]");
     if (open) {
       state.championPage.champion = open.dataset.championOpen;
+      state.championPage.rowFilter = null;
       state.championPage.search = "";
       state.championPage.sort = { field: "total", dir: "desc" };
+      $("#championPage").scrollTop = 0;
+      renderChampionPage();
+      return;
+    }
+    const clearRowFilter = e.target.closest("[data-champion-clear-row-filter]");
+    if (clearRowFilter) {
+      state.championPage.rowFilter = null;
+      renderChampionPage();
+      return;
+    }
+    const drill = e.target.closest("[data-champion-drill]");
+    if (drill) {
+      state.championPage.rowFilter = {
+        type: drill.dataset.championDrill,
+        key: drill.dataset.drillKey,
+      };
       $("#championPage").scrollTop = 0;
       renderChampionPage();
       return;

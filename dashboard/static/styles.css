@@ -2368,6 +2368,55 @@ input[type="checkbox"] {
   margin-top: 3px;
 }
 
+.champion-row-filter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  margin-bottom: 12px;
+  background: color-mix(in srgb, var(--accent) 8%, #101721);
+  border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent);
+  border-radius: var(--radius);
+}
+
+.champion-row-filter-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.champion-row-filter-label {
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.8px;
+}
+
+.champion-row-filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text);
+  font-size: 12px;
+}
+
+.champion-row-filter-chip img {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  border: 1px solid #2b3a4e;
+  background: #1b2431;
+  object-fit: cover;
+}
+
+.champion-row-filter-chip strong {
+  color: var(--accent-text);
+}
+
 .champion-summary {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
@@ -2435,6 +2484,14 @@ input[type="checkbox"] {
 
 .compact-table tbody tr:hover td {
   background: color-mix(in srgb, var(--accent) 6%, transparent);
+}
+
+.compact-table tbody tr.active-filter td {
+  background: color-mix(in srgb, var(--accent) 11%, transparent);
+}
+
+.compact-table tbody tr.drill-row:hover td {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
 }
 
 .compact-table img {
