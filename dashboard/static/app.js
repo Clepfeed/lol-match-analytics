@@ -511,6 +511,7 @@ const state = {
     search: "",
     chart: "winrate",
     allStats: false,
+    csvMode: "all",
     selected: new Set(),
     visibleKeys: [],
     allGroupCount: 0,
@@ -3328,6 +3329,7 @@ function openChampionPage(champion = null) {
   state.championPage.search = "";
   state.championPage.chart = "winrate";
   state.championPage.allStats = false;
+  state.championPage.csvMode = "all";
   state.championPage.selected = new Set();
   state.championPage.visibleKeys = [];
   state.championPage.allGroupCount = 0;
@@ -3594,7 +3596,19 @@ function csvAggNumber(value, digits) {
   return String(Number(num.toFixed(digits)));
 }
 
-function buildChampionCsv(groups, extraColumns) {
+function buildChampionCsv(groups, extraColumns, mode = "all") {
+  if (mode === "cpi_only") {
+    const lines = [["Champion", "CPI"].map(csvField).join(",")];
+    for (const g of groups) {
+      lines.push([g.key, csvAggNumber(g.agg.score, 2)].map(csvField).join(","));
+    }
+    return lines.join("\r\n") + "\r\n";
+  }
+
+  const extra = (extraColumns || []).filter(
+    (col) => mode !== "no_cpi" || !col.key.startsWith("cpi_")
+  );
+  const includeCpi = mode !== "no_cpi";
   const headers = [
     "Champion",
     "Games",
@@ -3602,13 +3616,13 @@ function buildChampionCsv(groups, extraColumns) {
     "Losses",
     "Winrate %",
     "KDA",
-    "CPI",
+    ...(includeCpi ? ["CPI"] : []),
     "CS/M",
     "Vis/M",
     "KP %",
     "Dmg",
     "GPM",
-    ...extraColumns.map((col) =>
+    ...extra.map((col) =>
       col.type === "bool" ? `${col.label} %` : col.label
     ),
   ];
@@ -3621,13 +3635,13 @@ function buildChampionCsv(groups, extraColumns) {
       g.agg.losses,
       csvAggNumber(g.agg.winrate, 2),
       csvAggNumber(g.agg.kda, 2),
-      csvAggNumber(g.agg.score, 2),
+      ...(includeCpi ? [csvAggNumber(g.agg.score, 2)] : []),
       csvAggNumber(g.agg.cspm, 2),
       csvAggNumber(g.agg.vspm, 2),
       csvAggNumber(g.agg.kp, 2),
       csvAggNumber(g.agg.damage, 0),
       csvAggNumber(g.agg.gpm, 0),
-      ...extraColumns.map((col) => csvAggNumber(g.stats?.[col.key], 2)),
+      ...extra.map((col) => csvAggNumber(g.stats?.[col.key], 2)),
     ];
     lines.push(values.map(csvField).join(","));
   }
@@ -3658,7 +3672,8 @@ function downloadChampionCsv(scope) {
     }
   }
 
-  const csv = buildChampionCsv(groups, data.extraColumns);
+  const mode = page.csvMode || "all";
+  const csv = buildChampionCsv(groups, data.extraColumns, mode);
   const blob = new Blob(["\ufeff", csv], {
     type: "text/csv;charset=utf-8;",
   });
@@ -3669,12 +3684,20 @@ function downloadChampionCsv(scope) {
     .toISOString()
     .replace(/[-:T]/g, "")
     .slice(0, 14);
-  a.download = `lol_champions_${scope}_${stamp}.csv`;
+  const modeSuffix =
+    mode === "no_cpi" ? "_no_cpi" : mode === "cpi_only" ? "_cpi_only" : "";
+  a.download = `lol_champions_${scope}${modeSuffix}_${stamp}.csv`;
   document.body.appendChild(a);
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1500);
-  toast(`CSV скачан: ${groups.length} чемпионов`);
+  const modeLabel =
+    mode === "no_cpi"
+      ? "без CPI"
+      : mode === "cpi_only"
+        ? "только CPI и чемпион"
+        : "всё вместе";
+  toast(`CSV скачан: ${groups.length} чемпионов (${modeLabel})`);
 }
 
 function renderChampionList(rows) {
@@ -3751,6 +3774,14 @@ function renderChampionList(rows) {
         </label>
         <span id="championSelectionCount" class="muted">${page.selected.size} выбрано</span>
         <span class="spacer"></span>
+        <label class="select-label champion-csv-mode" title="Что включить в CSV: всё вместе (CPI + статистики), CSV без CPI или только имена чемпионов и CPI">
+          <span>CSV</span>
+          <select id="championCsvMode" class="input compact">
+            <option value="all" ${(page.csvMode || "all") === "all" ? "selected" : ""}>Всё вместе</option>
+            <option value="no_cpi" ${page.csvMode === "no_cpi" ? "selected" : ""}>Без CPI</option>
+            <option value="cpi_only" ${page.csvMode === "cpi_only" ? "selected" : ""}>Только CPI + чемпион</option>
+          </select>
+        </label>
         <button id="championDownloadSelected" class="btn btn-primary" type="button" ${page.selected.size ? "" : "disabled"}>Скачать выбранные CSV</button>
         <button id="championDownloadFiltered" class="btn" type="button" ${groups.length ? "" : "disabled"}>Скачать отфильтрованные CSV</button>
         <button id="championDownloadAll" class="btn btn-ghost" type="button" ${allGroups.length ? "" : "disabled"}>Скачать все CSV</button>
@@ -4288,6 +4319,10 @@ function bindEvents() {
   });
   $("#championPageBody").addEventListener("change", (e) => {
     const page = state.championPage;
+    if (e.target.id === "championCsvMode") {
+      page.csvMode = e.target.value;
+      return;
+    }
     if (e.target.id === "championSelectAll") {
       const checked = e.target.checked;
       for (const key of page.visibleKeys || []) {
