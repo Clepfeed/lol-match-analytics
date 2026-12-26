@@ -77,6 +77,31 @@ def build_role_to_pids(
     return role_to_pids
 
 
+def _challenge_value(
+    challenges: dict,
+    key: str,
+    *,
+    as_bool: bool = False,
+    percent_from_fraction: bool = False,
+):
+    if not isinstance(challenges, dict) or key not in challenges:
+        return None
+    value = challenges.get(key)
+    if value is None:
+        return None
+    if as_bool:
+        return bool(value)
+    if percent_from_fraction:
+        try:
+            number = float(value)
+        except (TypeError, ValueError):
+            return None
+        if 0 <= number <= 1:
+            number *= 100
+        return round(number, 2)
+    return value
+
+
 def extract_primary_perk_id(me: dict):
     styles = (me.get("perks") or {}).get("styles") or []
     if not styles:
@@ -224,6 +249,13 @@ def build_match_row(
         duration_sec,
         item_prices,
         my_team_id=my_team_id,
+        my_role=clean_role,
+        is_sr=is_sr,
+    )
+    challenges = me.get("challenges") or {}
+    dead_time_seconds = int(me.get("totalTimeSpentDead", 0) or 0)
+    dead_time_pct = round(
+        dead_time_seconds / max(1, duration_sec) * 100, 2
     )
 
     primary_perk_id = extract_primary_perk_id(me)
@@ -449,6 +481,151 @@ def build_match_row(
         "enemy_team": ", ".join(
             [p["championName"] for p in enemy_team_players]
         ),
+        # Давление на линиях 0-15м
+        "ally_jg_top_presence_15_pct": t_stats[
+            "ally_jg_top_presence_15_pct"
+        ],
+        "ally_jg_mid_presence_15_pct": t_stats[
+            "ally_jg_mid_presence_15_pct"
+        ],
+        "ally_jg_bot_presence_15_pct": t_stats[
+            "ally_jg_bot_presence_15_pct"
+        ],
+        "enemy_jg_top_presence_15_pct": t_stats[
+            "enemy_jg_top_presence_15_pct"
+        ],
+        "enemy_jg_mid_presence_15_pct": t_stats[
+            "enemy_jg_mid_presence_15_pct"
+        ],
+        "enemy_jg_bot_presence_15_pct": t_stats[
+            "enemy_jg_bot_presence_15_pct"
+        ],
+        "ally_sup_top_presence_15_pct": t_stats[
+            "ally_sup_top_presence_15_pct"
+        ],
+        "ally_sup_mid_presence_15_pct": t_stats[
+            "ally_sup_mid_presence_15_pct"
+        ],
+        "ally_sup_bot_presence_15_pct": t_stats[
+            "ally_sup_bot_presence_15_pct"
+        ],
+        "enemy_sup_top_presence_15_pct": t_stats[
+            "enemy_sup_top_presence_15_pct"
+        ],
+        "enemy_sup_mid_presence_15_pct": t_stats[
+            "enemy_sup_mid_presence_15_pct"
+        ],
+        "enemy_sup_bot_presence_15_pct": t_stats[
+            "enemy_sup_bot_presence_15_pct"
+        ],
+        "ally_jg_my_lane_presence_15_pct": t_stats[
+            "ally_jg_my_lane_presence_15_pct"
+        ],
+        "enemy_jg_my_lane_presence_15_pct": t_stats[
+            "enemy_jg_my_lane_presence_15_pct"
+        ],
+        "ally_sup_my_lane_presence_15_pct": t_stats[
+            "ally_sup_my_lane_presence_15_pct"
+        ],
+        "enemy_sup_my_lane_presence_15_pct": t_stats[
+            "enemy_sup_my_lane_presence_15_pct"
+        ],
+        "my_lane_support_balance_15_pct": t_stats[
+            "my_lane_support_balance_15_pct"
+        ],
+        "ally_jg_my_lane_kp_15": t_stats["ally_jg_my_lane_kp_15"],
+        "enemy_jg_my_lane_kp_15": t_stats["enemy_jg_my_lane_kp_15"],
+        "ally_sup_my_lane_kp_15": t_stats["ally_sup_my_lane_kp_15"],
+        "enemy_sup_my_lane_kp_15": t_stats["enemy_sup_my_lane_kp_15"],
+        "sup_roam_presence_15_pct": t_stats["sup_roam_presence_15_pct"],
+        "sup_mid_top_presence_15_pct": t_stats[
+            "sup_mid_top_presence_15_pct"
+        ],
+        "jg_lane_pressure_15_pct": t_stats["jg_lane_pressure_15_pct"],
+        # Ранний темп и механика (Challenges)
+        "had_afk_teammate": _challenge_value(
+            challenges, "hadAfkTeammate", as_bool=True
+        ),
+        "lane_minions_first_10m": _challenge_value(
+            challenges, "laneMinionsFirst10Minutes"
+        ),
+        "jungle_cs_first_10m": _challenge_value(
+            challenges, "jungleCsBefore10Minutes"
+        ),
+        "enemy_jg_monsters_stolen": _challenge_value(
+            challenges, "enemyJungleMonsterKills"
+        ),
+        "scuttle_crab_kills": _challenge_value(
+            challenges, "scuttleCrabKills"
+        ),
+        "max_cs_adv_lane_opp": _challenge_value(
+            challenges, "maxCsAdvantageOnLaneOpponent"
+        ),
+        "max_lvl_lead_lane_opp": _challenge_value(
+            challenges, "maxLevelLeadLaneOpponent"
+        ),
+        "early_laning_adv": _challenge_value(
+            challenges, "earlyLaningPhaseGoldExpAdvantage"
+        ),
+        "laning_adv": _challenge_value(
+            challenges, "laningPhaseGoldExpAdvantage"
+        ),
+        "effective_heal_and_shielding": _challenge_value(
+            challenges, "effectiveHealAndShielding"
+        ),
+        "save_ally_from_death": _challenge_value(
+            challenges, "saveAllyFromDeath"
+        ),
+        "immobilize_and_kill_with_ally": _challenge_value(
+            challenges, "immobilizeAndKillWithAlly"
+        ),
+        "control_ward_river_enemy_half_pct": _challenge_value(
+            challenges,
+            "controlWardTimeCoverageInRiverOrEnemyHalf",
+            percent_from_fraction=True,
+        ),
+        "vision_score_adv_lane_opp": _challenge_value(
+            challenges, "visionScoreAdvantageLaneOpponent"
+        ),
+        "dodge_skillshots_small_window": _challenge_value(
+            challenges, "dodgeSkillShotsSmallWindow"
+        ),
+        "land_skillshots_early": _challenge_value(
+            challenges, "landSkillShotsEarlyGame"
+        ),
+        "outnumbered_kills": _challenge_value(
+            challenges, "outnumberedKills"
+        ),
+        "kills_on_laners_early_jg": _challenge_value(
+            challenges, "killsOnLanersEarlyJungleAsJungler"
+        ),
+        "kills_on_other_lanes_early": _challenge_value(
+            challenges, "killsOnOtherLanesEarlyJungleAsLaner"
+        ),
+        "epic_monster_steals": _challenge_value(
+            challenges, "epicMonsterSteals"
+        ),
+        # Цена смертей, ресеты и макро
+        "dead_time_seconds": dead_time_seconds,
+        "dead_time_pct": dead_time_pct,
+        "opp_cs_during_my_deaths": t_stats[
+            "opp_cs_during_my_deaths"
+        ],
+        "opp_gold_during_my_deaths": t_stats[
+            "opp_gold_during_my_deaths"
+        ],
+        "hoarding_1400g_minutes_pct": t_stats[
+            "hoarding_1400g_minutes_pct"
+        ],
+        "recalls_estimated_count": t_stats["recalls_estimated_count"],
+        "first_dragon_presence": t_stats["first_dragon_presence"],
+        "first_voidgrubs_presence": t_stats["first_voidgrubs_presence"],
+        "enemy_half_presence_after_15_pct": t_stats[
+            "enemy_half_presence_after_15_pct"
+        ],
+        "avg_dist_to_nearest_ally_after_15": t_stats[
+            "avg_dist_to_nearest_ally_after_15"
+        ],
     }
     return order_match_row(row, BASE_EXPORT_COLUMNS)
 

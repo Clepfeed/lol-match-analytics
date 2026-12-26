@@ -150,6 +150,40 @@ def _default_timeline_stats(game_duration_sec: int) -> dict:
         "item_2_completed_timestamp": None,
         "item_1_time_diff_vs_opp": None,
         "item_1_time_diff_vs_opp_sec": None,
+        # Давление на линиях 0-15м
+        "ally_jg_top_presence_15_pct": None,
+        "ally_jg_mid_presence_15_pct": None,
+        "ally_jg_bot_presence_15_pct": None,
+        "enemy_jg_top_presence_15_pct": None,
+        "enemy_jg_mid_presence_15_pct": None,
+        "enemy_jg_bot_presence_15_pct": None,
+        "ally_sup_top_presence_15_pct": None,
+        "ally_sup_mid_presence_15_pct": None,
+        "ally_sup_bot_presence_15_pct": None,
+        "enemy_sup_top_presence_15_pct": None,
+        "enemy_sup_mid_presence_15_pct": None,
+        "enemy_sup_bot_presence_15_pct": None,
+        "ally_jg_my_lane_presence_15_pct": None,
+        "enemy_jg_my_lane_presence_15_pct": None,
+        "ally_sup_my_lane_presence_15_pct": None,
+        "enemy_sup_my_lane_presence_15_pct": None,
+        "my_lane_support_balance_15_pct": None,
+        "ally_jg_my_lane_kp_15": None,
+        "enemy_jg_my_lane_kp_15": None,
+        "ally_sup_my_lane_kp_15": None,
+        "enemy_sup_my_lane_kp_15": None,
+        "sup_roam_presence_15_pct": None,
+        "sup_mid_top_presence_15_pct": None,
+        "jg_lane_pressure_15_pct": None,
+        # Процессные метрики
+        "opp_cs_during_my_deaths": None,
+        "opp_gold_during_my_deaths": None,
+        "hoarding_1400g_minutes_pct": None,
+        "recalls_estimated_count": None,
+        "first_dragon_presence": None,
+        "first_voidgrubs_presence": None,
+        "enemy_half_presence_after_15_pct": None,
+        "avg_dist_to_nearest_ally_after_15": None,
     }
 
 
@@ -365,6 +399,514 @@ def compute_objective_bounty_total(
     return total
 
 
+# ---------------------------------------------------------------------------
+# Summoner's Rift geometry and new telemetry metrics
+# ---------------------------------------------------------------------------
+
+SR_MAP_CENTER_SUM = 14870
+SR_BASE_BLUE = "BLUE_BASE"
+SR_BASE_RED = "RED_BASE"
+SR_BASE_ZONES = {SR_BASE_BLUE, SR_BASE_RED}
+SR_LANE_ZONES = {"TOP", "MID", "BOT"}
+
+
+def classify_sr_zone(x: float | None, y: float | None) -> str | None:
+    """Classify a Summoner's Rift coordinate into a coarse map zone."""
+    if x is None or y is None:
+        return None
+    if x <= 3800 and y <= 3800:
+        return SR_BASE_BLUE
+    if x >= 11000 and y >= 11000:
+        return SR_BASE_RED
+    if (x <= 3300 and y >= 4500) or (y >= 11500 and x <= 10500):
+        return "TOP"
+    if (y <= 3300 and x >= 4500) or (x >= 11500 and y <= 10500):
+        return "BOT"
+    if abs(x - y) <= 1850 and 3800 <= (x + y) / 2 <= 11000:
+        return "MID"
+    if abs(x + y - SR_MAP_CENTER_SUM) <= 1900:
+        return "RIVER"
+    return "JUNGLE"
+
+
+def _frame_pos(pf: dict, pid: int | None) -> dict | None:
+    if not pid:
+        return None
+    pos = (pf.get(str(pid)) or {}).get("position")
+    if not isinstance(pos, dict):
+        return None
+    if pos.get("x") is None or pos.get("y") is None:
+        return None
+    return pos
+
+
+def _xy_distance(ax: float, ay: float, bx: float, by: float) -> float:
+    return math.hypot(ax - bx, ay - by)
+
+
+def compute_lane_presence_metrics(
+    frames: list[dict],
+    role_to_pids: dict,
+    my_pid: int,
+    my_role: str | None,
+    my_team_id: int,
+    is_sr: bool,
+    kill_records: list[dict],
+) -> dict:
+    """Support/jungler lane presence 2..14m and event-based lane KP."""
+    result = {
+        "ally_jg_top_presence_15_pct": None,
+        "ally_jg_mid_presence_15_pct": None,
+        "ally_jg_bot_presence_15_pct": None,
+        "enemy_jg_top_presence_15_pct": None,
+        "enemy_jg_mid_presence_15_pct": None,
+        "enemy_jg_bot_presence_15_pct": None,
+        "ally_sup_top_presence_15_pct": None,
+        "ally_sup_mid_presence_15_pct": None,
+        "ally_sup_bot_presence_15_pct": None,
+        "enemy_sup_top_presence_15_pct": None,
+        "enemy_sup_mid_presence_15_pct": None,
+        "enemy_sup_bot_presence_15_pct": None,
+        "ally_jg_my_lane_presence_15_pct": None,
+        "enemy_jg_my_lane_presence_15_pct": None,
+        "ally_sup_my_lane_presence_15_pct": None,
+        "enemy_sup_my_lane_presence_15_pct": None,
+        "my_lane_support_balance_15_pct": None,
+        "ally_jg_my_lane_kp_15": None,
+        "enemy_jg_my_lane_kp_15": None,
+        "ally_sup_my_lane_kp_15": None,
+        "enemy_sup_my_lane_kp_15": None,
+        "sup_roam_presence_15_pct": None,
+        "sup_mid_top_presence_15_pct": None,
+        "jg_lane_pressure_15_pct": None,
+    }
+    if not is_sr or not frames:
+        return result
+
+    early_frames = [
+        frame
+        for frame in frames
+        if 120_000 <= int(frame.get("timestamp", 0) or 0) < 900_000
+    ]
+    lane_defs = [
+        ("top", "TOP", "TOP"),
+        ("mid", "MID", "MID"),
+        ("bot", "BOT", "BOTTOM"),
+    ]
+    actor_defs = [
+        ("ally_jg", "JUNGLE", "my"),
+        ("enemy_jg", "JUNGLE", "opp"),
+        ("ally_sup", "SUPPORT", "my"),
+        ("enemy_sup", "SUPPORT", "opp"),
+    ]
+
+    for actor_key, role_key, side in actor_defs:
+        actor_pid = (role_to_pids.get(role_key) or {}).get(side)
+        if not actor_pid:
+            continue
+        for lane_key, lane_zone, lane_role in lane_defs:
+            laner_pid = (role_to_pids.get(lane_role) or {}).get(side)
+            available = 0
+            present = 0
+            for frame in early_frames:
+                pf = frame.get("participantFrames") or {}
+                actor_pos = _frame_pos(pf, actor_pid)
+                if not actor_pos:
+                    continue
+                available += 1
+                ax, ay = actor_pos["x"], actor_pos["y"]
+                zone = classify_sr_zone(ax, ay)
+                if zone in SR_BASE_ZONES:
+                    continue
+                on_lane = zone == lane_zone
+                if not on_lane and laner_pid:
+                    laner_pos = _frame_pos(pf, laner_pid)
+                    if laner_pos and _xy_distance(
+                        ax, ay, laner_pos["x"], laner_pos["y"]
+                    ) <= 2500:
+                        on_lane = True
+                if on_lane:
+                    present += 1
+            if available:
+                result[f"{actor_key}_{lane_key}_presence_15_pct"] = round(
+                    present / available * 100, 2
+                )
+
+    # Self roam / pressure metrics (zone-based, non-base frames 2..14m)
+    my_non_base = 0
+    my_roam = 0
+    my_mid_top = 0
+    my_lane_pressure = 0
+    for frame in early_frames:
+        pf = frame.get("participantFrames") or {}
+        my_pos = _frame_pos(pf, my_pid)
+        if not my_pos:
+            continue
+        mx, my = my_pos["x"], my_pos["y"]
+        zone = classify_sr_zone(mx, my)
+        if zone in SR_BASE_ZONES:
+            continue
+        my_non_base += 1
+        if zone != "BOT":
+            my_roam += 1
+        if zone in ("MID", "TOP"):
+            my_mid_top += 1
+        if zone in SR_LANE_ZONES:
+            my_lane_pressure += 1
+    if my_non_base:
+        if my_role == "SUPPORT":
+            result["sup_roam_presence_15_pct"] = round(
+                my_roam / my_non_base * 100, 2
+            )
+            result["sup_mid_top_presence_15_pct"] = round(
+                my_mid_top / my_non_base * 100, 2
+            )
+        if my_role == "JUNGLE":
+            result["jg_lane_pressure_15_pct"] = round(
+                my_lane_pressure / my_non_base * 100, 2
+            )
+
+    # Event-based lane participation up to 15:00 (laners only)
+    if my_role in ("TOP", "MID", "BOTTOM"):
+        my_lane_zone = {"TOP": "TOP", "MID": "MID", "BOTTOM": "BOT"}[my_role]
+        lane_kills = []
+        for kill in kill_records:
+            ts = int(kill.get("timestamp", 0) or 0)
+            if ts > 900_000:
+                continue
+            pos = kill.get("position")
+            if not isinstance(pos, dict):
+                continue
+            if classify_sr_zone(pos.get("x"), pos.get("y")) == my_lane_zone:
+                lane_kills.append(kill)
+        total_lane_kills = len(lane_kills)
+        for actor_key, role_key, side in actor_defs:
+            actor_pid = (role_to_pids.get(role_key) or {}).get(side)
+            count = 0
+            if actor_pid:
+                for kill in lane_kills:
+                    if kill.get("killerId") == actor_pid or actor_pid in (
+                        kill.get("assistingParticipantIds") or []
+                    ):
+                        count += 1
+            result[f"{actor_key}_my_lane_kp_15"] = count
+            result[f"{actor_key}_my_lane_presence_15_pct"] = (
+                round(count / total_lane_kills * 100, 2)
+                if total_lane_kills
+                else 0.0
+            )
+        result["my_lane_support_balance_15_pct"] = round(
+            (
+                result["ally_jg_my_lane_presence_15_pct"]
+                + result["ally_sup_my_lane_presence_15_pct"]
+            )
+            - (
+                result["enemy_jg_my_lane_presence_15_pct"]
+                + result["enemy_sup_my_lane_presence_15_pct"]
+            ),
+            2,
+        )
+    return result
+
+
+def _death_windows(
+    frames: list[dict], kill_records: list[dict], my_pid: int
+) -> list[tuple[int, int]]:
+    """Approximate death intervals [death_ts, respawn_ts) from timeline frames."""
+    windows: list[tuple[int, int]] = []
+    for kill in kill_records:
+        if kill.get("victimId") != my_pid:
+            continue
+        ts = int(kill.get("timestamp", 0) or 0)
+        pos = kill.get("position") or {}
+        dx, dy = pos.get("x"), pos.get("y")
+        end = None
+        if dx is not None and dy is not None:
+            for frame in frames:
+                fts = int(frame.get("timestamp", 0) or 0)
+                if fts <= ts:
+                    continue
+                my_pos = _frame_pos(
+                    frame.get("participantFrames") or {}, my_pid
+                )
+                if not my_pos:
+                    continue
+                if _xy_distance(
+                    my_pos["x"], my_pos["y"], dx, dy
+                ) > 300:
+                    end = fts
+                    break
+        if end is None:
+            end = ts + 30_000
+        windows.append((ts, end))
+    return windows
+
+
+def _estimate_recalls(
+    frames: list[dict],
+    events: list[dict],
+    kill_records: list[dict],
+    my_pid: int,
+    my_team_id: int,
+) -> int:
+    """Estimate recalls/resets after 90s from base frames + purchase clusters."""
+    windows = _death_windows(frames, kill_records, my_pid)
+
+    def is_dead(ts: int) -> bool:
+        return any(start <= ts < end for start, end in windows)
+
+    base_zone = SR_BASE_BLUE if my_team_id == 100 else SR_BASE_RED
+    intervals: list[tuple[int, int]] = []
+
+    current: tuple[int, int, int] | None = None
+    for idx, frame in enumerate(frames):
+        ts = int(frame.get("timestamp", 0) or 0)
+        if ts <= 90_000:
+            continue
+        my_pos = _frame_pos(frame.get("participantFrames") or {}, my_pid)
+        in_base = False
+        if my_pos and not is_dead(ts):
+            in_base = (
+                classify_sr_zone(my_pos["x"], my_pos["y"]) == base_zone
+            )
+        if in_base:
+            if current is not None and current[2] == idx - 1:
+                current = (current[0], ts, idx)
+            else:
+                if current is not None:
+                    intervals.append((current[0], current[1]))
+                current = (ts, ts, idx)
+        elif current is not None:
+            intervals.append((current[0], current[1]))
+            current = None
+    if current is not None:
+        intervals.append((current[0], current[1]))
+
+    purchases = sorted(
+        int(event.get("timestamp", 0) or 0)
+        for event in events
+        if event.get("type") == "ITEM_PURCHASED"
+        and event.get("participantId") == my_pid
+        and int(event.get("timestamp", 0) or 0) > 90_000
+        and not is_dead(int(event.get("timestamp", 0) or 0))
+    )
+    cluster_start = None
+    last_ts = None
+    for ts in purchases:
+        if cluster_start is None:
+            cluster_start = ts
+            last_ts = ts
+        elif ts - last_ts >= 45_000:
+            intervals.append((cluster_start, last_ts))
+            cluster_start = ts
+            last_ts = ts
+        else:
+            last_ts = ts
+    if cluster_start is not None:
+        intervals.append((cluster_start, last_ts))
+
+    if not intervals:
+        return 0
+    intervals.sort()
+    merged: list[tuple[int, int]] = []
+    cur_start, cur_end = intervals[0]
+    for start, end in intervals[1:]:
+        if start <= cur_end + 45_000:
+            cur_end = max(cur_end, end)
+        else:
+            merged.append((cur_start, cur_end))
+            cur_start, cur_end = start, end
+    merged.append((cur_start, cur_end))
+    return len(merged)
+
+
+def _first_objective_presence(
+    events: list[dict],
+    lookup: FrameLookup,
+    my_pid: int,
+    predicate,
+) -> bool | None:
+    candidates = [
+        event
+        for event in events
+        if event.get("type") == "ELITE_MONSTER_KILL" and predicate(event)
+    ]
+    if not candidates:
+        return None
+    event = min(
+        candidates, key=lambda item: int(item.get("timestamp", 0) or 0)
+    )
+    if event.get("killerId") == my_pid or my_pid in (
+        event.get("assistingParticipantIds") or []
+    ):
+        return True
+    pos = event.get("position") or {}
+    ex, ey = pos.get("x"), pos.get("y")
+    if ex is None or ey is None:
+        return False
+    ts = int(event.get("timestamp", 0) or 0)
+    frame = lookup.nearest(ts, tolerance_ms=FRAME_MATCH_TOLERANCE_MS)
+    if frame is None:
+        frame = lookup.nearest(ts, tolerance_ms=None)
+    if frame is None:
+        return False
+    my_pos = _frame_pos(frame.get("participantFrames") or {}, my_pid)
+    if not my_pos:
+        return False
+    return _xy_distance(my_pos["x"], my_pos["y"], ex, ey) <= 3500
+
+
+def compute_process_metrics(
+    frames: list[dict],
+    events: list[dict],
+    kill_records: list[dict],
+    lookup: FrameLookup,
+    my_pid: int,
+    opp_pid: int | None,
+    my_team_pids: set[int],
+    my_team_id: int,
+    is_sr: bool,
+) -> dict:
+    result = {
+        "opp_cs_during_my_deaths": None,
+        "opp_gold_during_my_deaths": None,
+        "hoarding_1400g_minutes_pct": None,
+        "recalls_estimated_count": None,
+        "first_dragon_presence": None,
+        "first_voidgrubs_presence": None,
+        "enemy_half_presence_after_15_pct": None,
+        "avg_dist_to_nearest_ally_after_15": None,
+    }
+    if not frames:
+        return result
+
+    # Opponent CS/gold gained on minute intervals overlapping my deaths
+    if opp_pid is not None:
+        deaths = sorted(
+            int(kill.get("timestamp", 0) or 0)
+            for kill in kill_records
+            if kill.get("victimId") == my_pid
+        )
+        if not deaths:
+            result["opp_cs_during_my_deaths"] = 0
+            result["opp_gold_during_my_deaths"] = 0
+        else:
+            intervals: set[tuple[int, int]] = set()
+            for ts in deaths:
+                idx_before = bisect.bisect_right(lookup.timestamps, ts) - 1
+                if idx_before < 0:
+                    continue
+                idx_after = idx_before + 1
+                if idx_after >= len(lookup.frames):
+                    continue
+                intervals.add((idx_before, idx_after))
+            cs_sum = 0
+            gold_sum = 0
+            for idx_before, idx_after in intervals:
+                pf_before = (
+                    lookup.frames[idx_before].get("participantFrames") or {}
+                )
+                pf_after = (
+                    lookup.frames[idx_after].get("participantFrames") or {}
+                )
+                opp_before = pf_before.get(str(opp_pid)) or {}
+                opp_after = pf_after.get(str(opp_pid)) or {}
+                cs_before = int(opp_before.get("minionsKilled", 0) or 0) + int(
+                    opp_before.get("jungleMinionsKilled", 0) or 0
+                )
+                cs_after = int(opp_after.get("minionsKilled", 0) or 0) + int(
+                    opp_after.get("jungleMinionsKilled", 0) or 0
+                )
+                gold_before = int(opp_before.get("totalGold", 0) or 0)
+                gold_after = int(opp_after.get("totalGold", 0) or 0)
+                cs_sum += max(0, cs_after - cs_before)
+                gold_sum += max(0, gold_after - gold_before)
+            result["opp_cs_during_my_deaths"] = cs_sum
+            result["opp_gold_during_my_deaths"] = gold_sum
+
+    # Hoarding: share of 5..25m frames with currentGold >= 1400
+    hoard_frames = 0
+    hoard_hit = 0
+    for frame in frames:
+        ts = int(frame.get("timestamp", 0) or 0)
+        if ts < 300_000 or ts > 1_500_000:
+            continue
+        my_pf = (frame.get("participantFrames") or {}).get(str(my_pid))
+        if not my_pf:
+            continue
+        hoard_frames += 1
+        if int(my_pf.get("currentGold", 0) or 0) >= 1400:
+            hoard_hit += 1
+    if hoard_frames:
+        result["hoarding_1400g_minutes_pct"] = round(
+            hoard_hit / hoard_frames * 100, 2
+        )
+
+    if not is_sr:
+        return result
+
+    result["recalls_estimated_count"] = _estimate_recalls(
+        frames, events, kill_records, my_pid, my_team_id
+    )
+    result["first_dragon_presence"] = _first_objective_presence(
+        events,
+        lookup,
+        my_pid,
+        lambda event: event.get("monsterType") == "DRAGON",
+    )
+    result["first_voidgrubs_presence"] = _first_objective_presence(
+        events,
+        lookup,
+        my_pid,
+        lambda event: event.get("monsterType") == "HORDE"
+        or "HORDE" in (event.get("monsterSubType") or ""),
+    )
+
+    enemy_half_frames = 0
+    enemy_half_hit = 0
+    ally_distances: list[float] = []
+    for frame in frames:
+        ts = int(frame.get("timestamp", 0) or 0)
+        if ts <= 900_000:
+            continue
+        pf = frame.get("participantFrames") or {}
+        my_pos = _frame_pos(pf, my_pid)
+        if not my_pos:
+            continue
+        mx, my = my_pos["x"], my_pos["y"]
+        zone = classify_sr_zone(mx, my)
+        if zone in SR_BASE_ZONES:
+            continue
+        enemy_half_frames += 1
+        if (my_team_id == 100 and mx + my > SR_MAP_CENTER_SUM) or (
+            my_team_id != 100 and mx + my < SR_MAP_CENTER_SUM
+        ):
+            enemy_half_hit += 1
+        distances = []
+        for pid in my_team_pids:
+            if pid == my_pid:
+                continue
+            ally_pos = _frame_pos(pf, pid)
+            if not ally_pos:
+                continue
+            if classify_sr_zone(ally_pos["x"], ally_pos["y"]) in SR_BASE_ZONES:
+                continue
+            distances.append(
+                _xy_distance(mx, my, ally_pos["x"], ally_pos["y"])
+            )
+        if distances:
+            ally_distances.append(min(distances))
+    if enemy_half_frames:
+        result["enemy_half_presence_after_15_pct"] = round(
+            enemy_half_hit / enemy_half_frames * 100, 2
+        )
+    if ally_distances:
+        result["avg_dist_to_nearest_ally_after_15"] = round(
+            sum(ally_distances) / len(ally_distances), 1
+        )
+    return result
+
+
 def apply_frame_snapshot(
     data: dict,
     suffix: str,
@@ -431,6 +973,8 @@ def parse_timeline_extended(
     game_duration_sec: int,
     item_prices: dict,
     my_team_id: int = 100,
+    my_role: str | None = None,
+    is_sr: bool = True,
 ) -> dict:
     data = _default_timeline_stats(game_duration_sec)
     if not timeline_data or "info" not in timeline_data:
@@ -458,6 +1002,30 @@ def parse_timeline_extended(
     ]
 
     kill_records = extract_champion_kill_records(events)
+    data.update(
+        compute_lane_presence_metrics(
+            lookup.frames,
+            role_to_pids,
+            my_pid,
+            my_role,
+            my_team_id,
+            is_sr,
+            kill_records,
+        )
+    )
+    data.update(
+        compute_process_metrics(
+            lookup.frames,
+            events,
+            kill_records,
+            lookup,
+            my_pid,
+            opp_pid,
+            my_team_pids,
+            my_team_id,
+            is_sr,
+        )
+    )
     data.update(compute_kill_bounty_stats(kill_records, my_pid, my_team_pids))
     data["team_objective_bounties_total"] = compute_objective_bounty_total(
         events, my_team_id, my_team_pids

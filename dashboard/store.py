@@ -173,6 +173,28 @@ def read_csv_file(path: Path) -> pd.DataFrame:
                 .isin(["true", "1", "yes", "y"])
             )
 
+    # Tri-state booleans (True / False / None) must keep missing values.
+    for column in ("first_dragon_presence", "first_voidgrubs_presence"):
+        if column in df.columns:
+            def _parse_tristate(value):
+                if value is None:
+                    return None
+                try:
+                    if pd.isna(value):
+                        return None
+                except (TypeError, ValueError):
+                    pass
+                if isinstance(value, bool):
+                    return value
+                text = str(value).strip().lower()
+                if text in ("true", "1", "yes", "y"):
+                    return True
+                if text in ("false", "0", "no", "n"):
+                    return False
+                return None
+
+            df[column] = df[column].map(_parse_tristate)
+
     if "match_date_utc" in df.columns:
         dt = pd.to_datetime(df["match_date_utc"], errors="coerce", utc=True)
     else:

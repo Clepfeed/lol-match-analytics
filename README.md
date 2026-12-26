@@ -17,14 +17,15 @@ LoL Match Analytics is a local-first toolkit for collecting, enriching, and expl
 - **Account cache & region control**: resolved `puuid` and match-region pairs are cached for 24 hours in `.cache/accounts.json`. An explicit match cluster (`europe`, `americas`, `asia`, `sea`) can be supplied via `region=` in `params.txt` or `--region` to skip auto-detection.
 - **Polite rate limiting & caching**: a custom sliding-window rate limiter enforces 1-second and 120-second request windows (18 req/s and 94 req/2 min, keeping headroom below Riot limits), honors `429 Retry-After`, and retries transient network/server errors with backoff. Raw matches, timelines, accounts, and Data Dragon assets are written atomically to `.cache/` to avoid truncated files.
 - **Resilient exports**: every collected match is exported to CSV and Excel workbooks in `exports/`. CSV and JSON writes are atomic, progress backups are saved every 25 matches to `backups/`, `Ctrl+C` produces a `_partial` export instead of losing collected matches, and an Excel failure no longer prevents the CSV from being saved.
-- **140+ engineered metrics**: per-match stats covering laning, economy, combat, vision, objectives, deaths, item spikes, level-6 timings, gold/CS/level differences at 15 and 31 minutes, opponent context, team-context gold diffs, kill and objective bounties, and more.
+- **195-column engineered telemetry**: per-match stats covering laning, economy, combat, vision, objectives, deaths, item spikes, level-6 timings, gold/CS/level differences at 15 and 31 minutes, opponent context, team-context gold diffs, kill and objective bounties, plus new lane-pressure 0–15m, Challenges-based early tempo/mechanics, and death-cost/reset/macro metrics.
+- **Clean telemetry CSV**: exporters never write CPI/score columns to `stats_*.csv`; CPI is computed only in the dashboard and exported separately via CPI export.
 - **Timeline precision**: timeline frames are matched by real timestamps (nearest frame within 30 seconds for 15m/31m snapshots, at-or-before frame for unspent gold on death), `reached_31m` requires an actual frame near 31 minutes, and objective death timing accounts for Horde and Atakhan.
 - **Team bounty tracking**: extracts personal shutdowns, team kill bounties, whether the player was present in fights around teammates' shutdowns, objective bounties, and team bounty presence percentage.
 - **CPI (Composite Performance Index)**: a role-aware five-factor score built from Laning (L), Economy (E), Combat (C), Discipline (D), and Objectives (O), with role-specific weights, weak-link penalties, team-context adjustments, plate modifiers, death-weighted reset penalties, clutch-bounty impact, and objective comeback bonuses.
-- **Interactive dashboard**: Flask backend plus Vanilla JS and Chart.js 4.4 for dataset selection, filtering, sorting, winrate/KDA/CS/damage charts, champion and role analytics, full match drill-downs with CPI breakdowns (including bounty impact), responsive W/L form pills, theme palettes, and CSV/XLSX/CPI exports.
+- **Interactive dashboard**: Flask backend plus Vanilla JS and Chart.js 4.4 for dataset selection, filtering, sorting, winrate/KDA/CS/damage/CPI/telemetry charts, champion and role analytics, full match drill-downs with CPI breakdowns (including bounty impact), telemetry overview cards, lane-pressure / early-tempo / death-macro blocks, a **Скрыть 4v5 с АФК** filter, responsive W/L form pills, theme palettes, and CSV/XLSX/CPI exports.
 - **System tray support**: optional background mode with `pystray` and a tray icon (powered by Pillow), including a hidden Windows launcher that redirects output to a log file.
-- **Tested offline**: 49 pytest/unittest tests cover core schema validation, config parsing and CLI precedence, timeline parsing, timeline frame selection, team bounties, death timing, fallback/cache behavior, CPI, export schema parity, UI schema synchronization, Flask dashboard API endpoints, and dashboard account/dataset merging (including session metric recomputation) — no Riot API key required. CI runs them on GitHub Actions for Python 3.11 and 3.12 and checks the dashboard JavaScript syntax with `node --check`.
-- **Schema parity**: the count exporter and date-range exporter share the same row builder, timeline parser, and session metrics, so both always write the same 141 columns in the same order; the dashboard handles both current and legacy CSV schemas.
+- **Tested offline**: 63 pytest/unittest tests (+37 subtests) cover core schema validation, config parsing and CLI precedence, timeline parsing, timeline frame selection, team bounties, death timing, new telemetry metrics (SR zones, lane presence, event KP, Challenges, death-cost/macro), fallback/cache behavior, CPI, export schema parity, absence of CPI columns in exporter CSV, UI schema synchronization, Flask dashboard API endpoints, and dashboard account/dataset merging plus old/new CSV compatibility — no Riot API key required. CI runs them on GitHub Actions for Python 3.11 and 3.12 and checks the dashboard JavaScript syntax with `node --check`.
+- **Schema parity**: the count exporter and date-range exporter share the same row builder, timeline parser, and session metrics, so both always write the same 195 columns in the same order; the dashboard handles both current and legacy CSV schemas.
 
 ## Architecture & Data Flow
 
@@ -55,7 +56,7 @@ High-level path: `Riot API -> Account Cache -> Rate Limiter & Cache -> Timeline/
 
 ### Shared Core & Dashboard Modules
 
-- `match_core/schema.py` — single source of truth for the 141-column export schema, numeric/boolean column lists, legacy renames/hidden fields, and row order validation.
+- `match_core/schema.py` — single source of truth for the 195-column export schema, numeric/boolean column lists, legacy renames/hidden fields, and row order validation.
 - `match_core/config.py` — shared `params.txt` parsing, aliases, API key normalization, environment loading and dashboard settings validation/persistence. Priority: CLI > `params.txt` > env (`.env`) > interactive prompt.
 - `match_core/riot_api.py` — rate limiter, Riot API client, Data Dragon cache (24h TTL), account cache (`.cache/accounts.json`, 24h TTL), region detection and match-id iteration.
 - `match_core/timeline.py` — timeline parser, 15m/31m frame snapshots, kill/objective bounties and shared game constants.
@@ -83,13 +84,21 @@ CPI = L×wL + E×wE + C×wC + D×wD + O×wO
 
 See the Wiki for the full [CPI & Metrics](https://github.com/Clepfeed/lol-match-analytics/wiki/CPI-and-Metrics) reference and [Patch Notes](https://github.com/Clepfeed/lol-match-analytics/wiki/Patch-Notes) history.
 
+### Telemetry Metrics (195-column CSV)
+
+The exporter writes only clean telemetry — no `cpi`, `score`, or `L/E/C/D/O` columns. All new metrics are computed from cached Match-v5 / Timeline-v5 JSON without extra Riot API requests; positional/lane metrics are `None` for non-Summoner's Rift queues.
+
+- **Lane pressure 0–15m (SR 5v5)**: `ally_jg_top_presence_15_pct`, `ally_jg_mid_presence_15_pct`, `ally_jg_bot_presence_15_pct`, `enemy_jg_top_presence_15_pct`, `enemy_jg_mid_presence_15_pct`, `enemy_jg_bot_presence_15_pct`, `ally_sup_top_presence_15_pct`, `ally_sup_mid_presence_15_pct`, `ally_sup_bot_presence_15_pct`, `enemy_sup_top_presence_15_pct`, `enemy_sup_mid_presence_15_pct`, `enemy_sup_bot_presence_15_pct`; event-based lane KP for laners: `ally_jg_my_lane_presence_15_pct`, `enemy_jg_my_lane_presence_15_pct`, `ally_sup_my_lane_presence_15_pct`, `enemy_sup_my_lane_presence_15_pct`, `my_lane_support_balance_15_pct`, `ally_jg_my_lane_kp_15`, `enemy_jg_my_lane_kp_15`, `ally_sup_my_lane_kp_15`, `enemy_sup_my_lane_kp_15`; self roam/pressure: `sup_roam_presence_15_pct`, `sup_mid_top_presence_15_pct`, `jg_lane_pressure_15_pct`.
+- **Early tempo & mechanics (Challenges)**: `had_afk_teammate`, `lane_minions_first_10m`, `jungle_cs_first_10m`, `enemy_jg_monsters_stolen`, `scuttle_crab_kills`, `max_cs_adv_lane_opp`, `max_lvl_lead_lane_opp`, `early_laning_adv`, `laning_adv`, `effective_heal_and_shielding`, `save_ally_from_death`, `immobilize_and_kill_with_ally`, `control_ward_river_enemy_half_pct` (normalized from `0..1` fraction to `0..100%`), `vision_score_adv_lane_opp`, `dodge_skillshots_small_window`, `land_skillshots_early`, `outnumbered_kills`, `kills_on_laners_early_jg`, `kills_on_other_lanes_early`, `epic_monster_steals`.
+- **Death cost, resets & macro**: `dead_time_seconds`, `dead_time_pct`, `opp_cs_during_my_deaths`, `opp_gold_during_my_deaths`, `hoarding_1400g_minutes_pct`, `recalls_estimated_count`, `first_dragon_presence`, `first_voidgrubs_presence`, `enemy_half_presence_after_15_pct`, `avg_dist_to_nearest_ally_after_15`.
+
 ### Project Structure
 
 ```text
 lol-match-analytics/
 ├── match_core/
 │   ├── __init__.py
-│   ├── schema.py                   # 141-column schema, numeric/bool lists, UI hidden fields
+│   ├── schema.py                   # 195-column schema, numeric/bool lists, UI hidden fields
 │   ├── config.py                   # params.txt, aliases, .env/API key, dashboard settings
 │   ├── riot_api.py                 # rate limiter, Riot API client, caches, account identity
 │   ├── timeline.py                 # timeline metrics, bounties, shared game constants
@@ -130,7 +139,8 @@ lol-match-analytics/
 │   ├── test_timeline.py            # Offline timeline parser tests
 │   ├── test_cpi.py                 # CPI formula and compatibility tests
 │   ├── test_date_range.py          # Frames, bounties, death timing, cache/fallback tests
-│   ├── test_export_schema.py       # 141-column schema contract for both exporters + dashboard ingestion
+│   ├── test_export_schema.py       # 195-column schema contract for both exporters + dashboard ingestion
+│   ├── test_telemetry.py           # SR zones, lane presence, Challenges, death/macro metrics, no-CPI CSV, old/new CSV
 │   ├── test_ui_schema_sync.py      # 100% UI coverage of EXPORT_COLUMNS / no dead keys in app.js
 │   ├── test_dashboard_api.py       # Flask API endpoints, settings, export jobs, legacy CSV
 │   └── test_dashboard_datasets.py  # Account filename parsing and Main-account CSV merging
@@ -142,11 +152,19 @@ lol-match-analytics/
 
 ![Dashboard overview](docs/images/dashboard_overview.png)
 
-*Dashboard overview: profile summary, performance charts, aggregated champion/role stats, and filters.*
+*Dashboard overview: profile summary, telemetry overview cards (lane pressure, early tempo/mechanics, death cost/macro), telemetry chart, aggregated stats, and the **Скрыть 4v5 с АФК** filter.*
 
 ![Match details with CPI breakdown](docs/images/match_details_cpi.png)
 
-*Match details: CPI breakdown with bounty/clutch impact, team compositions, inventory, and timeline-derived metrics.*
+*Match details: CPI breakdown, lane pressure 0–15m (support/jungler presence, my-lane balance and event KP), early tempo & mechanics, death cost/resets/macro, team compositions, inventory, and timeline-derived metrics.*
+
+![Match details telemetry lower blocks](docs/images/match_details_telemetry.png)
+
+*Expanded match (continued): early tempo & mechanics (Challenges), death cost/resets/macro, bounties, and grouped metric cards.*
+
+![Telemetry chart](docs/images/charts_telemetry.png)
+
+*Performance charts switched to Telemetry: lane balance, support roam, jungle pressure, dead time, ward coverage, hoarding, enemy-half presence, ally distance, and recalls.*
 
 More UI demonstrations — filters, multi-sort, champion pages, CPI export and explanation, fetch modal, palette, and charts — are available in the **[Screenshot Gallery](https://github.com/Clepfeed/lol-match-analytics/wiki/Screenshot-Gallery)** on the Wiki. Process diagrams live on dedicated Wiki pages: **[Data Collection Diagrams](https://github.com/Clepfeed/lol-match-analytics/wiki/Data-Collection-Diagrams)**, **[CPI Pipeline Diagrams](https://github.com/Clepfeed/lol-match-analytics/wiki/CPI-Pipeline-Diagrams)**, and **[Dashboard Flow Diagrams](https://github.com/Clepfeed/lol-match-analytics/wiki/Dashboard-Flow-Diagrams)**.
 
@@ -217,7 +235,7 @@ python -m pytest -q
 
 The test suite is offline and does not require a Riot API key. GitHub Actions runs the same suite on every push and pull request to `main` for Python 3.11 and 3.12.
 
-`tests/test_export_schema.py` is the schema contract: both exporters must write the same 141 columns in the same order as `match_core.schema.EXPORT_COLUMNS`, and the dashboard must read/merge both current and legacy CSV schemas. `tests/test_ui_schema_sync.py` verifies that every export column is either placed in `DETAIL_GROUPS` or explicitly listed in `DETAIL_HIDDEN_COLUMNS` / `UI_DETAIL_HIDDEN_COLUMNS`, with no dead keys in `app.js`.
+`tests/test_export_schema.py` is the schema contract: both exporters must write the same 195 columns in the same order as `match_core.schema.EXPORT_COLUMNS`, and the dashboard must read/merge both current and legacy CSV schemas. `tests/test_telemetry.py` covers SR zone classification, support/jungler lane presence 2–14m, event-based lane KP, Challenges extraction, timeline process metrics, the absence of CPI/score columns in `main_date_range.py` CSV output, and dashboard compatibility with new and old CSVs. `tests/test_ui_schema_sync.py` verifies that every export column is either placed in `DETAIL_GROUPS` or explicitly listed in `DETAIL_HIDDEN_COLUMNS` / `UI_DETAIL_HIDDEN_COLUMNS`, with no dead keys in `app.js`.
 
 **Checklist when adding a metric:**
 

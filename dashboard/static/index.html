@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>LoL Match Dashboard</title>
   <link rel="icon" href="/favicon.ico">
-  <link rel="stylesheet" href="/static/styles.css?v=27">
+  <link rel="stylesheet" href="/static/styles.css?v=28">
 </head>
 <body>
   <div class="app">
@@ -61,6 +61,7 @@
       </header>
 
       <section id="summary" class="summary-grid"></section>
+      <section id="telemetrySummary" class="telemetry-grid"></section>
 
       <section class="card chart-card">
         <div class="card-head chart-card-head">
@@ -106,6 +107,7 @@
           </div>
         </div>
         <div id="chartCpiTabs" class="tabs chart-subtabs hidden"></div>
+        <div id="chartTelemetryTabs" class="tabs chart-subtabs hidden"></div>
         <div class="chart-wrap">
           <canvas id="mainChart"></canvas>
         </div>
@@ -139,6 +141,10 @@
               <option value="50">Последние 50</option>
               <option value="100">Последние 100</option>
             </select>
+            <label class="check-label afk-filter" title="Скрыть матчи, где в команде был АФК-союзник (4v5)">
+              <input type="checkbox" id="hideAfk">
+              <span>Скрыть 4v5 с АФК</span>
+            </label>
             <button id="filtersBtn" class="btn">Filters <span id="filterCount" class="badge hidden">0</span></button>
             <button id="sortsBtn" class="btn">Sort</button>
             <button id="resetBtn" class="btn btn-ghost">Reset</button>
@@ -358,6 +364,34 @@
     </div>
   </div>
 
+  <div id="telemetryInfoModal" class="modal hidden">
+    <div class="modal-card">
+      <div class="modal-head">
+        <div>
+          <div class="card-title">Как читать телеметрию</div>
+          <div class="card-sub">Новые метрики давления, раннего темпа и макро</div>
+        </div>
+        <button id="telemetryInfoClose" class="icon-btn" title="Закрыть">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="telemetry-help-grid">
+          <div class="telemetry-help-card">
+            <strong>Давление на линиях 0–15м</strong>
+            <p>Доля минутных кадров 2–14м, когда союзный/вражеский лесник или саппорт находился на линии (коридор линии или ≤2500 от лейнера). Событийные <code>*_kp_15</code> — киллы/ассисты на твоей линии до 15:00. <code>my_lane_support_balance_15_pct</code> = (союзные JG+SUP) − (вражеские JG+SUP). Роумы саппорта и давление лесника считаются по не-базовым кадрам.</p>
+          </div>
+          <div class="telemetry-help-card">
+            <strong>Ранний темп и механика (10м / Challenges)</strong>
+            <p>10-минутный срез CS (<code>lane_minions_first_10m</code>, <code>jungle_cs_first_10m</code>), максимальный перевес CS/уровня над оппонентом, покрытие контроль-вардов в реке/вражеской половине (0–100%), уклонение/попадание скиллшотами, эффективный хил/щиты и сэйвы союзников.</p>
+          </div>
+          <div class="telemetry-help-card">
+            <strong>Цена смертей, ресеты и макро</strong>
+            <p><code>dead_time_pct</code> — доля времени в смерти; <code>opp_cs/gold_during_my_deaths</code> — прирост оппонента на минутных интервалах твоих смертей; <code>hoarding_1400g_minutes_pct</code> — доля кадров 5–25м с 1400+ золота в кармане; <code>recalls_estimated_count</code> — оценка бэков (база + кластеры покупок); присутствие на первом драконе/личинках, на вражеской половине после 15:00 и средняя дистанция до ближайшего союзника.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <div id="paletteModal" class="modal hidden">
     <div class="modal-card modal-small">
       <div class="modal-head">
@@ -411,6 +445,6 @@
   <div id="toast" class="toast"></div>
 
   <script src="/static/vendor/chart.umd.min.js"></script>
-  <script src="/static/app.js?v=40"></script>
+  <script src="/static/app.js?v=41"></script>
 </body>
 </html>

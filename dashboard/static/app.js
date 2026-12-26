@@ -80,6 +80,63 @@ const FILTER_FIELDS = [
   { key: "barons_team_at_31", label: "Barons @31", type: "number" },
   { key: "towers_team_at_31", label: "Towers @31", type: "number" },
   { key: "inhibs_team_at_31", label: "Inhibitors @31", type: "number" },
+  // Telemetry: lane pressure 0-15m
+  { key: "ally_jg_top_presence_15_pct", label: "Ally JG top presence %", type: "number" },
+  { key: "ally_jg_mid_presence_15_pct", label: "Ally JG mid presence %", type: "number" },
+  { key: "ally_jg_bot_presence_15_pct", label: "Ally JG bot presence %", type: "number" },
+  { key: "enemy_jg_top_presence_15_pct", label: "Enemy JG top presence %", type: "number" },
+  { key: "enemy_jg_mid_presence_15_pct", label: "Enemy JG mid presence %", type: "number" },
+  { key: "enemy_jg_bot_presence_15_pct", label: "Enemy JG bot presence %", type: "number" },
+  { key: "ally_sup_top_presence_15_pct", label: "Ally SUP top presence %", type: "number" },
+  { key: "ally_sup_mid_presence_15_pct", label: "Ally SUP mid presence %", type: "number" },
+  { key: "ally_sup_bot_presence_15_pct", label: "Ally SUP bot presence %", type: "number" },
+  { key: "enemy_sup_top_presence_15_pct", label: "Enemy SUP top presence %", type: "number" },
+  { key: "enemy_sup_mid_presence_15_pct", label: "Enemy SUP mid presence %", type: "number" },
+  { key: "enemy_sup_bot_presence_15_pct", label: "Enemy SUP bot presence %", type: "number" },
+  { key: "ally_jg_my_lane_presence_15_pct", label: "Ally JG my lane %", type: "number" },
+  { key: "enemy_jg_my_lane_presence_15_pct", label: "Enemy JG my lane %", type: "number" },
+  { key: "ally_sup_my_lane_presence_15_pct", label: "Ally SUP my lane %", type: "number" },
+  { key: "enemy_sup_my_lane_presence_15_pct", label: "Enemy SUP my lane %", type: "number" },
+  { key: "my_lane_support_balance_15_pct", label: "My lane support balance %", type: "number" },
+  { key: "ally_jg_my_lane_kp_15", label: "Ally JG my lane KP @15", type: "number" },
+  { key: "enemy_jg_my_lane_kp_15", label: "Enemy JG my lane KP @15", type: "number" },
+  { key: "ally_sup_my_lane_kp_15", label: "Ally SUP my lane KP @15", type: "number" },
+  { key: "enemy_sup_my_lane_kp_15", label: "Enemy SUP my lane KP @15", type: "number" },
+  { key: "sup_roam_presence_15_pct", label: "SUP roam presence %", type: "number" },
+  { key: "sup_mid_top_presence_15_pct", label: "SUP mid+top presence %", type: "number" },
+  { key: "jg_lane_pressure_15_pct", label: "JG lane pressure %", type: "number" },
+  // Telemetry: early tempo & mechanics
+  { key: "had_afk_teammate", label: "Had AFK teammate (4v5)", type: "boolean" },
+  { key: "lane_minions_first_10m", label: "Lane minions first 10m", type: "number" },
+  { key: "jungle_cs_first_10m", label: "Jungle CS first 10m", type: "number" },
+  { key: "enemy_jg_monsters_stolen", label: "Enemy JG monsters stolen", type: "number" },
+  { key: "scuttle_crab_kills", label: "Scuttle crab kills", type: "number" },
+  { key: "max_cs_adv_lane_opp", label: "Max CS adv vs lane opp", type: "number" },
+  { key: "max_lvl_lead_lane_opp", label: "Max level lead vs lane opp", type: "number" },
+  { key: "early_laning_adv", label: "Early laning gold/exp adv", type: "number" },
+  { key: "laning_adv", label: "Laning phase gold/exp adv", type: "number" },
+  { key: "effective_heal_and_shielding", label: "Effective heal & shielding", type: "number" },
+  { key: "save_ally_from_death", label: "Save ally from death", type: "number" },
+  { key: "immobilize_and_kill_with_ally", label: "Immobilize & kill with ally", type: "number" },
+  { key: "control_ward_river_enemy_half_pct", label: "Control ward river/enemy half %", type: "number" },
+  { key: "vision_score_adv_lane_opp", label: "Vision score adv vs lane opp", type: "number" },
+  { key: "dodge_skillshots_small_window", label: "Dodge skillshots (small window)", type: "number" },
+  { key: "land_skillshots_early", label: "Land skillshots early", type: "number" },
+  { key: "outnumbered_kills", label: "Outnumbered kills", type: "number" },
+  { key: "kills_on_laners_early_jg", label: "Kills on laners early (JG)", type: "number" },
+  { key: "kills_on_other_lanes_early", label: "Kills on other lanes early", type: "number" },
+  { key: "epic_monster_steals", label: "Epic monster steals", type: "number" },
+  // Telemetry: death cost, resets & macro
+  { key: "dead_time_seconds", label: "Dead time (sec)", type: "number" },
+  { key: "dead_time_pct", label: "Dead time %", type: "number" },
+  { key: "opp_cs_during_my_deaths", label: "Opp CS during my deaths", type: "number" },
+  { key: "opp_gold_during_my_deaths", label: "Opp gold during my deaths", type: "number" },
+  { key: "hoarding_1400g_minutes_pct", label: "Hoarding 1400g minutes %", type: "number" },
+  { key: "recalls_estimated_count", label: "Recalls estimated", type: "number" },
+  { key: "first_dragon_presence", label: "First dragon presence", type: "boolean" },
+  { key: "first_voidgrubs_presence", label: "First voidgrubs presence", type: "boolean" },
+  { key: "enemy_half_presence_after_15_pct", label: "Enemy half presence 15m+ %", type: "number" },
+  { key: "avg_dist_to_nearest_ally_after_15", label: "Avg dist to nearest ally 15m+", type: "number" },
 ];
 
 const SORT_FIELDS = [
@@ -261,6 +318,75 @@ const DETAIL_GROUPS = [
     ],
   },
   {
+    title: "Lane pressure 0–15m",
+    fields: [
+      ["ally_jg_top_presence_15_pct", "Ally JG top presence %"],
+      ["ally_jg_mid_presence_15_pct", "Ally JG mid presence %"],
+      ["ally_jg_bot_presence_15_pct", "Ally JG bot presence %"],
+      ["enemy_jg_top_presence_15_pct", "Enemy JG top presence %"],
+      ["enemy_jg_mid_presence_15_pct", "Enemy JG mid presence %"],
+      ["enemy_jg_bot_presence_15_pct", "Enemy JG bot presence %"],
+      ["ally_sup_top_presence_15_pct", "Ally SUP top presence %"],
+      ["ally_sup_mid_presence_15_pct", "Ally SUP mid presence %"],
+      ["ally_sup_bot_presence_15_pct", "Ally SUP bot presence %"],
+      ["enemy_sup_top_presence_15_pct", "Enemy SUP top presence %"],
+      ["enemy_sup_mid_presence_15_pct", "Enemy SUP mid presence %"],
+      ["enemy_sup_bot_presence_15_pct", "Enemy SUP bot presence %"],
+      ["ally_jg_my_lane_presence_15_pct", "Ally JG my lane presence %"],
+      ["enemy_jg_my_lane_presence_15_pct", "Enemy JG my lane presence %"],
+      ["ally_sup_my_lane_presence_15_pct", "Ally SUP my lane presence %"],
+      ["enemy_sup_my_lane_presence_15_pct", "Enemy SUP my lane presence %"],
+      ["my_lane_support_balance_15_pct", "My lane support balance %"],
+      ["ally_jg_my_lane_kp_15", "Ally JG my lane KP @15"],
+      ["enemy_jg_my_lane_kp_15", "Enemy JG my lane KP @15"],
+      ["ally_sup_my_lane_kp_15", "Ally SUP my lane KP @15"],
+      ["enemy_sup_my_lane_kp_15", "Enemy SUP my lane KP @15"],
+      ["sup_roam_presence_15_pct", "SUP roam presence %"],
+      ["sup_mid_top_presence_15_pct", "SUP mid+top presence %"],
+      ["jg_lane_pressure_15_pct", "JG lane pressure %"],
+    ],
+  },
+  {
+    title: "Early tempo & mechanics",
+    fields: [
+      ["had_afk_teammate", "Had AFK teammate (4v5)"],
+      ["lane_minions_first_10m", "Lane minions first 10m"],
+      ["jungle_cs_first_10m", "Jungle CS first 10m"],
+      ["enemy_jg_monsters_stolen", "Enemy JG monsters stolen"],
+      ["scuttle_crab_kills", "Scuttle crab kills"],
+      ["max_cs_adv_lane_opp", "Max CS adv vs lane opp"],
+      ["max_lvl_lead_lane_opp", "Max level lead vs lane opp"],
+      ["early_laning_adv", "Early laning gold/exp adv"],
+      ["laning_adv", "Laning phase gold/exp adv"],
+      ["effective_heal_and_shielding", "Effective heal & shielding"],
+      ["save_ally_from_death", "Save ally from death"],
+      ["immobilize_and_kill_with_ally", "Immobilize & kill with ally"],
+      ["control_ward_river_enemy_half_pct", "Control ward river/enemy half %"],
+      ["vision_score_adv_lane_opp", "Vision score adv vs lane opp"],
+      ["dodge_skillshots_small_window", "Dodge skillshots (small window)"],
+      ["land_skillshots_early", "Land skillshots early"],
+      ["outnumbered_kills", "Outnumbered kills"],
+      ["kills_on_laners_early_jg", "Kills on laners early (JG)"],
+      ["kills_on_other_lanes_early", "Kills on other lanes early"],
+      ["epic_monster_steals", "Epic monster steals"],
+    ],
+  },
+  {
+    title: "Death cost, resets & macro",
+    fields: [
+      ["dead_time_seconds", "Dead time (sec)"],
+      ["dead_time_pct", "Dead time %"],
+      ["opp_cs_during_my_deaths", "Opp CS during my deaths"],
+      ["opp_gold_during_my_deaths", "Opp gold during my deaths"],
+      ["hoarding_1400g_minutes_pct", "Hoarding 1400g minutes %"],
+      ["recalls_estimated_count", "Recalls estimated"],
+      ["first_dragon_presence", "First dragon presence"],
+      ["first_voidgrubs_presence", "First voidgrubs presence"],
+      ["enemy_half_presence_after_15_pct", "Enemy half presence 15m+ %"],
+      ["avg_dist_to_nearest_ally_after_15", "Avg dist to nearest ally 15m+"],
+    ],
+  },
+  {
     title: "Runes & spells",
     fields: [
       ["primary_rune", "Primary rune"],
@@ -360,6 +486,7 @@ const state = {
   quick: { queue: "all", champion: null, role: null, opponent: null },
   search: "",
   lastN: 0,
+  hideAfk: false,
   selected: new Set(),
   expanded: new Set(),
   visibleCount: 80,
@@ -367,6 +494,7 @@ const state = {
   chartWindow: 10,
   chartSpan: 80,
   chartCpi: "score",
+  chartTelemetry: "lane_balance",
   statsTab: "champions",
   statsSort: { field: "total", dir: "desc" },
   mainChart: null,
@@ -903,6 +1031,9 @@ function getFiltered() {
   let rows = state.matches.filter(
     (m) => matchQuick(m) && matchSearch(m) && matchQuery(m)
   );
+  if (state.hideAfk) {
+    rows = rows.filter((m) => m.had_afk_teammate !== true);
+  }
   rows.sort(compareRows);
   if (state.lastN > 0) rows = rows.slice(0, state.lastN);
   return rows;
@@ -960,6 +1091,111 @@ function renderSummary(rows) {
 }
 
 /* ---------- Rendering: sidebar ---------- */
+
+function avgTruePct(rows, key) {
+  const values = rows
+    .map((m) => m[key])
+    .filter((v) => v === true || v === false);
+  if (!values.length) return null;
+  return (values.filter((v) => v === true).length / values.length) * 100;
+}
+
+function telemetryStat(label, value, title = "") {
+  return `
+    <div class="telemetry-stat" ${title ? `title="${esc(title)}"` : ""}>
+      <span class="telemetry-stat-label">${esc(label)}</span>
+      <strong class="telemetry-stat-value">${value}</strong>
+    </div>
+  `;
+}
+
+function telemetryCard(title, subtitle, stats) {
+  return `
+    <div class="telemetry-card">
+      <div class="telemetry-card-head">
+        <div>
+          <div class="telemetry-card-title">${esc(title)}</div>
+          <div class="telemetry-card-sub">${esc(subtitle)}</div>
+        </div>
+      </div>
+      <div class="telemetry-stats">${stats.join("")}</div>
+    </div>
+  `;
+}
+
+function renderTelemetrySummary(rows) {
+  const el = $("#telemetrySummary");
+  if (!el) return;
+  const avgOf = (key) => avg(rows.map((m) => m[key]));
+  const pct = (key, digits = 1) => fmtPct(avgOf(key), digits);
+  const signedPct = (key, digits = 1) => {
+    const value = avgOf(key);
+    return value === null ? "—" : `${fmtSigned(value, digits)}%`;
+  };
+  const num = (key, digits = 1) => fmt(avgOf(key), digits);
+  const signedNum = (key, digits = 1) => fmtSigned(avgOf(key), digits);
+  const boolPct = (key) => fmtPct(avgTruePct(rows, key), 0);
+
+  const laneStats = [
+    telemetryStat("Lane balance", signedPct("my_lane_support_balance_15_pct"), "my_lane_support_balance_15_pct = (ally JG+SUP) − (enemy JG+SUP) на твоей линии"),
+    telemetryStat("Ally JG my lane", pct("ally_jg_my_lane_presence_15_pct"), "Доля киллов на твоей линии до 15м с участием союзного лесника"),
+    telemetryStat("Ally SUP my lane", pct("ally_sup_my_lane_presence_15_pct"), "Доля киллов на твоей линии до 15м с участием союзного саппорта"),
+    telemetryStat("Enemy JG my lane", pct("enemy_jg_my_lane_presence_15_pct"), "Доля киллов на твоей линии до 15м с участием вражеского лесника"),
+    telemetryStat("Enemy SUP my lane", pct("enemy_sup_my_lane_presence_15_pct"), "Доля киллов на твоей линии до 15м с участием вражеского саппорта"),
+    telemetryStat("SUP roam", pct("sup_roam_presence_15_pct"), "Не-базовые кадры 2–14м вне BOT (для SUPPORT)"),
+    telemetryStat("SUP mid+top", pct("sup_mid_top_presence_15_pct"), "Не-базовые кадры 2–14м в MID+TOP (для SUPPORT)"),
+    telemetryStat("JG lane pressure", pct("jg_lane_pressure_15_pct"), "Не-базовые кадры 2–14м на TOP+MID+BOT (для JUNGLE)"),
+  ];
+
+  const tempoStats = [
+    telemetryStat("Lane CS 10m", num("lane_minions_first_10m", 1), "laneMinionsFirst10Minutes"),
+    telemetryStat("Jungle CS 10m", num("jungle_cs_first_10m", 1), "jungleCsBefore10Minutes"),
+    telemetryStat("Max CS adv", signedNum("max_cs_adv_lane_opp", 1), "maxCsAdvantageOnLaneOpponent"),
+    telemetryStat("Max lvl lead", signedNum("max_lvl_lead_lane_opp", 1), "maxLevelLeadLaneOpponent"),
+    telemetryStat("Early laning adv", signedNum("early_laning_adv", 1), "earlyLaningPhaseGoldExpAdvantage"),
+    telemetryStat("Laning adv", signedNum("laning_adv", 1), "laningPhaseGoldExpAdvantage"),
+    telemetryStat("Ward river/enemy", pct("control_ward_river_enemy_half_pct"), "controlWardTimeCoverageInRiverOrEnemyHalf, 0–100%"),
+    telemetryStat("Vision adv", num("vision_score_adv_lane_opp", 2), "visionScoreAdvantageLaneOpponent"),
+    telemetryStat("Dodge skillshots", num("dodge_skillshots_small_window", 1), "dodgeSkillShotsSmallWindow"),
+    telemetryStat("Land skillshots", num("land_skillshots_early", 1), "landSkillShotsEarlyGame"),
+    telemetryStat("Heal & shield", num("effective_heal_and_shielding", 0), "effectiveHealAndShielding"),
+    telemetryStat("Save ally", num("save_ally_from_death", 1), "saveAllyFromDeath"),
+    telemetryStat("Immobilize+kill", num("immobilize_and_kill_with_ally", 1), "immobilizeAndKillWithAlly"),
+    telemetryStat("Outnumbered kills", num("outnumbered_kills", 1), "outnumberedKills"),
+    telemetryStat("JG early lane kills", num("kills_on_laners_early_jg", 1), "killsOnLanersEarlyJungleAsJungler"),
+    telemetryStat("Other lane kills", num("kills_on_other_lanes_early", 1), "killsOnOtherLanesEarlyJungleAsLaner"),
+    telemetryStat("Epic steals", num("epic_monster_steals", 1), "epicMonsterSteals"),
+    telemetryStat("Scuttles", num("scuttle_crab_kills", 1), "scuttleCrabKills"),
+    telemetryStat("Enemy JG stolen", num("enemy_jg_monsters_stolen", 1), "enemyJungleMonsterKills"),
+    telemetryStat("AFK teammate", boolPct("had_afk_teammate"), "Доля матчей с hadAfkTeammate = True"),
+  ];
+
+  const macroStats = [
+    telemetryStat("Dead time", pct("dead_time_pct"), "dead_time_pct = totalTimeSpentDead / duration"),
+    telemetryStat("Dead seconds", num("dead_time_seconds", 0), "totalTimeSpentDead"),
+    telemetryStat("Opp CS on deaths", num("opp_cs_during_my_deaths", 1), "Прирост CS оппонента на минутных интервалах твоих смертей"),
+    telemetryStat("Opp gold on deaths", num("opp_gold_during_my_deaths", 0), "Прирост золота оппонента на минутных интервалах твоих смертей"),
+    telemetryStat("Hoarding 1400g", pct("hoarding_1400g_minutes_pct"), "Доля кадров 5–25м с currentGold ≥ 1400"),
+    telemetryStat("Recalls", num("recalls_estimated_count", 1), "Оценка бэков: кадры в базе + кластеры покупок (разрыв ≥45с)"),
+    telemetryStat("First dragon", boolPct("first_dragon_presence"), "Участие в первом убийстве дракона"),
+    telemetryStat("First voidgrubs", boolPct("first_voidgrubs_presence"), "Участие в первом кемпе личинок"),
+    telemetryStat("Enemy half 15m+", pct("enemy_half_presence_after_15_pct"), "Доля не-базовых кадров после 15:00 на вражеской половине"),
+    telemetryStat("Dist to ally 15m+", num("avg_dist_to_nearest_ally_after_15", 0), "Средняя дистанция до ближайшего союзника вне базы после 15:00"),
+  ];
+
+  el.innerHTML = `
+    <div class="telemetry-head">
+      <div>
+        <div class="telemetry-head-title">Telemetry overview</div>
+        <div class="telemetry-head-sub">Давление 0–15м · ранний темп и механика · цена смертей и макро</div>
+      </div>
+      <button class="info-btn" data-telemetry-info title="Как читать телеметрию">?</button>
+    </div>
+    ${telemetryCard("Давление на линиях 0–15м", "Саппорт и лесник: присутствие по линиям, событийные KP и роумы", laneStats)}
+    ${telemetryCard("Ранний темп и механика (10м / Challenges)", "10-минутный CS, перевес над оппонентом, варды, скиллшоты, сейвы", tempoStats)}
+    ${telemetryCard("Цена смертей, ресеты и макро", "Время в смерти, прирост оппонента, хординг, бэки, объекты и половина карты", macroStats)}
+  `;
+}
 
 let sidebarFormOutcomes = [];
 let sidebarFormWidth = 0;
@@ -1203,6 +1439,18 @@ const CPI_METRICS = [
   ["objectives", "Objectives", "cpi_objectives", "blue"],
 ];
 
+const TELEMETRY_METRICS = [
+  ["lane_balance", "Lane balance", "my_lane_support_balance_15_pct", "accent", "%", 1, -100, 100],
+  ["sup_roam", "SUP roam", "sup_roam_presence_15_pct", "purple", "%", 1, 0, 100],
+  ["jg_pressure", "JG pressure", "jg_lane_pressure_15_pct", "green", "%", 1, 0, 100],
+  ["dead_time", "Dead time", "dead_time_pct", "red", "%", 1, 0, 100],
+  ["ward_cov", "Ward river/enemy", "control_ward_river_enemy_half_pct", "blue", "%", 1, 0, 100],
+  ["hoarding", "Hoarding 1400g", "hoarding_1400g_minutes_pct", "gold", "%", 1, 0, 100],
+  ["enemy_half", "Enemy half 15m+", "enemy_half_presence_after_15_pct", "accent", "%", 1, 0, 100],
+  ["ally_dist", "Dist to ally 15m+", "avg_dist_to_nearest_ally_after_15", "purple", "", 0, undefined, undefined],
+  ["recalls", "Recalls", "recalls_estimated_count", "green", "", 1, 0, undefined],
+];
+
 function renderChartTabs() {
   const tabs = [
     ["winrate", "Winrate"],
@@ -1210,6 +1458,7 @@ function renderChartTabs() {
     ["cspm", "CS / min"],
     ["damage", "Damage"],
     ["cpi", "CPI"],
+    ["telemetry", "Telemetry"],
     ["champions", "Champions"],
     ["roles", "Roles"],
   ];
@@ -1227,6 +1476,17 @@ function renderChartTabs() {
       cpiTabs.innerHTML = CPI_METRICS.map(
         ([key, label]) =>
           `<button class="tab ${state.chartCpi === key ? "active" : ""}" data-cpi="${key}" title="CPI ${label}">${label}</button>`
+      ).join("");
+    }
+  }
+
+  const telemetryTabs = $("#chartTelemetryTabs");
+  if (telemetryTabs) {
+    telemetryTabs.classList.toggle("hidden", state.chart !== "telemetry");
+    if (state.chart === "telemetry") {
+      telemetryTabs.innerHTML = TELEMETRY_METRICS.map(
+        ([key, label]) =>
+          `<button class="tab ${state.chartTelemetry === key ? "active" : ""}" data-telemetry="${key}" title="${esc(label)}">${esc(label)}</button>`
       ).join("");
     }
   }
@@ -1394,6 +1654,22 @@ function renderCharts(rows) {
     $("#chartSub").textContent = validCount
       ? `Скользящий CPI · ${metricLabel} · окно ${windowSize} · ${spanText}`
       : `CPI недоступен для этой выборки${rowsAsc.length ? "" : " (нет матчей)"}`;
+  } else if (state.chart === "telemetry") {
+    const metric =
+      TELEMETRY_METRICS.find(([key]) => key === state.chartTelemetry) ||
+      TELEMETRY_METRICS[0];
+    const [, metricLabel, field, colorKey, metricSuffix, metricDigits, metricMin, metricMax] = metric;
+    const validCount = rowsAsc.filter((m) => toNum(m[field]) !== null).length;
+    values = rollingAvg(rowsAsc.map((m) => m[field]), windowSize, true);
+    label = `Telemetry ${metricLabel} (${windowSize})`;
+    color = theme[colorKey] || theme.accent;
+    min = metricMin;
+    max = metricMax;
+    digits = metricDigits;
+    suffix = metricSuffix;
+    $("#chartSub").textContent = validCount
+      ? `Скользящая телеметрия · ${metricLabel} · окно ${windowSize} · ${spanText}`
+      : `Метрика недоступна для этой выборки${rowsAsc.length ? "" : " (нет матчей)"}`;
   }
 
   const gradient = ctx.createLinearGradient(0, 0, 0, 270);
@@ -1713,6 +1989,7 @@ function renderMatchRow(m) {
         <div class="champ-name">${esc(m.champion)}</div>
         <div class="match-sub">
           <span class="queue-tag">${esc(queue)}</span>
+          ${m.had_afk_teammate === true ? `<span class="afk-tag" title="В команде был АФК-союзник (4v5)">[4v5 AFK]</span>` : ""}
           ${sessionGame && sessionGame > 0 ? `<span class="session-tag" title="Game number in session">game ${fmt(sessionGame)} in session</span>` : ""}
           <span>${esc(m.duration_formatted || fmtDuration(m.duration_seconds))}</span>
           <span title="${esc(formatDateTime(m.game_start_timestamp))}">${esc(dateLabel)}</span>
@@ -1731,6 +2008,18 @@ function renderMatchRow(m) {
       <div class="match-stat">
         <div class="match-stat-label">KP</div>
         <div class="match-stat-value" style="color:${pctColor(m.kill_participation_pct)}">${fmtPct(m.kill_participation_pct, 0)}</div>
+      </div>
+      <div class="match-stat telemetry-col" title="my_lane_support_balance_15_pct: баланс присутствия саппорта/лесника на твоей линии 0–15м">
+        <div class="match-stat-label">Lane 0-15</div>
+        <div class="match-stat-value">${toNum(m.my_lane_support_balance_15_pct) === null ? "—" : `${fmtSigned(m.my_lane_support_balance_15_pct, 0)}%`}</div>
+      </div>
+      <div class="match-stat telemetry-col" title="dead_time_pct: доля времени матча, проведённая в смерти">
+        <div class="match-stat-label">Dead %</div>
+        <div class="match-stat-value">${fmtPct(m.dead_time_pct, 0)}</div>
+      </div>
+      <div class="match-stat telemetry-col" title="control_ward_river_enemy_half_pct: покрытие контроль-вардов в реке/вражеской половине">
+        <div class="match-stat-label">Ward %</div>
+        <div class="match-stat-value">${fmtPct(m.control_ward_river_enemy_half_pct, 0)}</div>
       </div>
       <div class="${itemClass}">${items}${trinket}</div>
       <div class="opponent">
@@ -1827,6 +2116,149 @@ function renderTeamComps(m) {
   `;
 }
 
+function detailTelemetryBlock(title, subtitle, bodyHtml) {
+  return `
+    <div class="detail-telemetry-block">
+      <div class="detail-telemetry-head">
+        <div class="detail-telemetry-title">${esc(title)}</div>
+        <div class="detail-telemetry-sub">${esc(subtitle)}</div>
+      </div>
+      ${bodyHtml}
+    </div>
+  `;
+}
+
+function detailStatGrid(items) {
+  return `
+    <div class="detail-telemetry-grid">
+      ${items
+        .map(
+          ([label, value, title]) => `
+          <div class="detail-telemetry-stat" ${title ? `title="${esc(title)}"` : ""}>
+            <span>${esc(label)}</span>
+            <strong>${value}</strong>
+          </div>
+        `
+        )
+        .join("")}
+    </div>
+  `;
+}
+
+function renderLanePressureBlock(m) {
+  const presenceRows = [
+    ["Ally JG", "ally_jg"],
+    ["Enemy JG", "enemy_jg"],
+    ["Ally SUP", "ally_sup"],
+    ["Enemy SUP", "enemy_sup"],
+  ];
+  const presenceTable = `
+    <table class="compact-table telemetry-table">
+      <thead><tr><th>Presence 2–14m</th><th>TOP</th><th>MID</th><th>BOT</th></tr></thead>
+      <tbody>
+        ${presenceRows
+          .map(
+            ([label, prefix]) => `
+            <tr>
+              <td>${label}</td>
+              <td>${fmtPct(m[`${prefix}_top_presence_15_pct`], 1)}</td>
+              <td>${fmtPct(m[`${prefix}_mid_presence_15_pct`], 1)}</td>
+              <td>${fmtPct(m[`${prefix}_bot_presence_15_pct`], 1)}</td>
+            </tr>
+          `
+          )
+          .join("")}
+      </tbody>
+    </table>
+  `;
+  const balance = toNum(m.my_lane_support_balance_15_pct);
+  const stats = [
+    ["My lane balance", balance === null ? "—" : `${fmtSigned(balance, 1)}%`, "my_lane_support_balance_15_pct"],
+    ["Ally JG my lane", fmtPct(m.ally_jg_my_lane_presence_15_pct, 1), "Доля киллов на моей линии с участием союзного лесника"],
+    ["Enemy JG my lane", fmtPct(m.enemy_jg_my_lane_presence_15_pct, 1), "Доля киллов на моей линии с участием вражеского лесника"],
+    ["Ally SUP my lane", fmtPct(m.ally_sup_my_lane_presence_15_pct, 1), "Доля киллов на моей линии с участием союзного саппорта"],
+    ["Enemy SUP my lane", fmtPct(m.enemy_sup_my_lane_presence_15_pct, 1), "Доля киллов на моей линии с участием вражеского саппорта"],
+    ["Ally JG lane KP", fmt(m.ally_jg_my_lane_kp_15, 0), "Киллы/ассисты союзного лесника на моей линии до 15:00"],
+    ["Enemy JG lane KP", fmt(m.enemy_jg_my_lane_kp_15, 0), "Киллы/ассисты вражеского лесника на моей линии до 15:00"],
+    ["Ally SUP lane KP", fmt(m.ally_sup_my_lane_kp_15, 0), "Киллы/ассисты союзного саппорта на моей линии до 15:00"],
+    ["Enemy SUP lane KP", fmt(m.enemy_sup_my_lane_kp_15, 0), "Киллы/ассисты вражеского саппорта на моей линии до 15:00"],
+    ["SUP roam", fmtPct(m.sup_roam_presence_15_pct, 1), "Не-базовые кадры 2–14м вне BOT (для SUPPORT)"],
+    ["SUP mid+top", fmtPct(m.sup_mid_top_presence_15_pct, 1), "Не-базовые кадры 2–14м в MID+TOP (для SUPPORT)"],
+    ["JG lane pressure", fmtPct(m.jg_lane_pressure_15_pct, 1), "Не-базовые кадры 2–14м на TOP+MID+BOT (для JUNGLE)"],
+  ];
+  return detailTelemetryBlock(
+    "Давление на линиях 0–15м",
+    "Присутствие саппорта и лесника по линиям, событийные участия в киллах и роумы",
+    `${presenceTable}${detailStatGrid(stats)}`
+  );
+}
+
+function renderEarlyTempoBlock(m) {
+  const fields = [
+    ["Lane minions 10m", "lane_minions_first_10m"],
+    ["Jungle CS 10m", "jungle_cs_first_10m"],
+    ["Enemy JG stolen", "enemy_jg_monsters_stolen"],
+    ["Scuttles", "scuttle_crab_kills"],
+    ["Max CS adv", "max_cs_adv_lane_opp"],
+    ["Max lvl lead", "max_lvl_lead_lane_opp"],
+    ["Early laning adv", "early_laning_adv"],
+    ["Laning adv", "laning_adv"],
+    ["Heal & shield", "effective_heal_and_shielding"],
+    ["Save ally", "save_ally_from_death"],
+    ["Immobilize+kill", "immobilize_and_kill_with_ally"],
+    ["Ward river/enemy", "control_ward_river_enemy_half_pct"],
+    ["Vision adv", "vision_score_adv_lane_opp"],
+    ["Dodge skillshots", "dodge_skillshots_small_window"],
+    ["Land skillshots", "land_skillshots_early"],
+    ["Outnumbered kills", "outnumbered_kills"],
+    ["JG early lane kills", "kills_on_laners_early_jg"],
+    ["Other lane kills", "kills_on_other_lanes_early"],
+    ["Epic steals", "epic_monster_steals"],
+    ["AFK teammate", "had_afk_teammate"],
+  ];
+  const stats = fields.map(([label, key]) => [
+    label,
+    formatDetailValue(key, m[key]),
+    key,
+  ]);
+  return detailTelemetryBlock(
+    "Ранний темп и Механика (10м / Challenges)",
+    "10-минутный срез CS, перевес над оппонентом, варды, скиллшоты, сейвы и хил/щиты",
+    detailStatGrid(stats)
+  );
+}
+
+function renderDeathMacroBlock(m) {
+  const fields = [
+    ["Dead time", "dead_time_seconds"],
+    ["Dead time %", "dead_time_pct"],
+    ["Opp CS on deaths", "opp_cs_during_my_deaths"],
+    ["Opp gold on deaths", "opp_gold_during_my_deaths"],
+    ["Hoarding 1400g", "hoarding_1400g_minutes_pct"],
+    ["Recalls est.", "recalls_estimated_count"],
+    ["First dragon", "first_dragon_presence"],
+    ["First voidgrubs", "first_voidgrubs_presence"],
+    ["Enemy half 15m+", "enemy_half_presence_after_15_pct"],
+    ["Dist to ally 15m+", "avg_dist_to_nearest_ally_after_15"],
+    ["Team kill bounties", "team_kill_bounties_total"],
+    ["Teammate bounties w/ me", "teammates_bounties_with_me"],
+    ["Bounty presence %", "team_bounties_presence_pct"],
+    ["Team bounties total", "team_bounties_total"],
+    ["Bounties collected", "bounties_collected"],
+    ["Bounties given", "bounties_given"],
+  ];
+  const stats = fields.map(([label, key]) => [
+    label,
+    formatDetailValue(key, m[key]),
+    key,
+  ]);
+  return detailTelemetryBlock(
+    "Цена смертей, Ресеты и Макро",
+    "Время в смерти, прирост оппонента, хординг золота, бэки, объекты, половина карты и баунти",
+    detailStatGrid(stats)
+  );
+}
+
 function renderDetails(m) {
   const itemHtml = (m.items || [])
     .filter((id) => toNum(id) > 0)
@@ -1844,6 +2276,11 @@ function renderDetails(m) {
     ...ALL_STATS_EXCLUDE,
     "items",
   ]);
+  const telemetryGroupTitles = new Set([
+    "Lane pressure 0–15m",
+    "Early tempo & mechanics",
+    "Death cost, resets & macro",
+  ]);
   const groups = DETAIL_GROUPS.map((group) => {
     const entries = group.fields
       .filter(([key]) => key in m || state.columns.includes(key))
@@ -1851,8 +2288,12 @@ function renderDetails(m) {
         known.add(key);
         return [key, label, formatDetailValue(key, m[key])];
       });
-    return { title: group.title, entries };
-  }).filter((g) => g.entries.length);
+    return {
+      title: group.title,
+      entries,
+      skip: telemetryGroupTitles.has(group.title),
+    };
+  }).filter((g) => g.entries.length && !g.skip);
 
   const other = state.columns
     .filter((key) => !known.has(key))
@@ -1883,6 +2324,9 @@ function renderDetails(m) {
 
   return `
     ${renderCpiBreakdown(m)}
+    ${renderLanePressureBlock(m)}
+    ${renderEarlyTempoBlock(m)}
+    ${renderDeathMacroBlock(m)}
     ${renderTeamComps(m)}
     <div class="detail-items">
       ${itemHtml}${trinket}${spells}${rune}
@@ -1913,6 +2357,46 @@ function formatDetailValue(key, value) {
     return esc(key === "match_date_utc" ? `${text} UTC` : text);
   }
   if (key === "minutes_since_last_game") return `${fmt(value, 1)} min`;
+  if (key === "dead_time_seconds") return fmtDuration(value);
+  if (key === "my_lane_support_balance_15_pct") {
+    const n = toNum(value);
+    return n === null ? "—" : `${fmtSigned(n, 1)}%`;
+  }
+  if (key === "vision_score_adv_lane_opp") return fmt(value, 2);
+  if (key === "avg_dist_to_nearest_ally_after_15") return fmt(value, 0);
+  if (key === "control_ward_river_enemy_half_pct") return fmtPct(value, 1);
+  if (
+    [
+      "max_cs_adv_lane_opp",
+      "max_lvl_lead_lane_opp",
+      "early_laning_adv",
+      "laning_adv",
+    ].includes(key)
+  ) {
+    return fmtSigned(value, 1);
+  }
+  if (
+    [
+      "lane_minions_first_10m",
+      "jungle_cs_first_10m",
+      "enemy_jg_monsters_stolen",
+      "scuttle_crab_kills",
+      "effective_heal_and_shielding",
+      "save_ally_from_death",
+      "immobilize_and_kill_with_ally",
+      "dodge_skillshots_small_window",
+      "land_skillshots_early",
+      "outnumbered_kills",
+      "kills_on_laners_early_jg",
+      "kills_on_other_lanes_early",
+      "epic_monster_steals",
+      "opp_cs_during_my_deaths",
+      "opp_gold_during_my_deaths",
+      "recalls_estimated_count",
+    ].includes(key)
+  ) {
+    return fmt(value, 1);
+  }
   if (key === "item_1_time_diff_vs_opp") return esc(value);
   if (key === "item_1_time_diff_vs_opp_sec") return `${fmtSigned(value, 0)}s`;
   if (key === "cpi_reason") return esc(value);
@@ -2014,6 +2498,8 @@ function renderToolbarState() {
   $("#downloadRangeBtn").disabled = state.matches.length === 0;
   $("#lastNSelect").value = String(state.lastN);
   $("#downloadFormat").value = state.downloadFormat;
+  const hideAfk = $("#hideAfk");
+  if (hideAfk) hideAfk.checked = state.hideAfk;
   const search = $("#searchInput");
   if (document.activeElement !== search) search.value = state.search;
 }
@@ -2277,12 +2763,14 @@ async function loadDataset(id) {
     state.quick = { queue: "all", champion: null, role: null, opponent: null };
     state.search = "";
     state.lastN = 0;
+    state.hideAfk = false;
     state.selected.clear();
     state.expanded.clear();
     state.championPage.selected.clear();
     state.visibleCount = 80;
     state.statsSort = { field: "total", dir: "desc" };
     state.chart = "winrate";
+    state.chartTelemetry = "lane_balance";
     $("#filterPanel").classList.add("hidden");
     $("#sortPanel").classList.add("hidden");
     renderAll();
@@ -2300,6 +2788,7 @@ function renderAll() {
   state.filtered = filtered;
   renderTopbar();
   renderSummary(filtered);
+  renderTelemetrySummary(filtered);
   renderSidebar();
   renderCharts(filtered);
   renderStatsTable(filtered);
@@ -3596,6 +4085,19 @@ function bindEvents() {
       $("#scoreModal").classList.remove("hidden");
     }
   });
+  $("#telemetrySummary").addEventListener("click", (e) => {
+    if (e.target.closest("[data-telemetry-info]")) {
+      $("#telemetryInfoModal").classList.remove("hidden");
+    }
+  });
+  $("#telemetryInfoClose").addEventListener("click", () => {
+    $("#telemetryInfoModal").classList.add("hidden");
+  });
+  $("#telemetryInfoModal").addEventListener("click", (e) => {
+    if (e.target.id === "telemetryInfoModal") {
+      $("#telemetryInfoModal").classList.add("hidden");
+    }
+  });
 
   $("#paletteBtn").addEventListener("click", openPaletteModal);
   $("#paletteClose").addEventListener("click", () => {
@@ -3832,6 +4334,7 @@ function bindEvents() {
     state.quick = { queue: "all", champion: null, role: null, opponent: null };
     state.search = "";
     state.lastN = 0;
+    state.hideAfk = false;
     state.visibleCount = 80;
     $("#filterPanel").classList.add("hidden");
     $("#sortPanel").classList.add("hidden");
@@ -3853,6 +4356,12 @@ function bindEvents() {
     renderAll();
   });
 
+  $("#hideAfk").addEventListener("change", (e) => {
+    state.hideAfk = e.target.checked;
+    state.visibleCount = 80;
+    renderAll();
+  });
+
   $("#queueTabs").addEventListener("click", (e) => {
     const btn = e.target.closest("[data-queue]");
     if (!btn) return;
@@ -3870,6 +4379,13 @@ function bindEvents() {
     const btn = e.target.closest("[data-cpi]");
     if (!btn) return;
     state.chartCpi = btn.dataset.cpi;
+    renderCharts(state.filtered);
+  });
+
+  $("#chartTelemetryTabs").addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-telemetry]");
+    if (!btn) return;
+    state.chartTelemetry = btn.dataset.telemetry;
     renderCharts(state.filtered);
   });
 
@@ -4082,6 +4598,10 @@ function bindEvents() {
       }
       if (!$("#scoreModal").classList.contains("hidden")) {
         $("#scoreModal").classList.add("hidden");
+        return;
+      }
+      if (!$("#telemetryInfoModal").classList.contains("hidden")) {
+        $("#telemetryInfoModal").classList.add("hidden");
         return;
       }
       if (!$("#exportModal").classList.contains("hidden")) {
