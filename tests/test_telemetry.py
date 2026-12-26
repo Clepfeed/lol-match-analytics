@@ -204,11 +204,77 @@ class LanePresenceTests(unittest.TestCase):
         self.assertEqual(stats["enemy_jg_my_lane_kp_15"], 1)
         self.assertEqual(stats["ally_sup_my_lane_kp_15"], 1)
         self.assertEqual(stats["enemy_sup_my_lane_kp_15"], 1)
-        self.assertEqual(stats["ally_jg_my_lane_presence_15_pct"], 33.33)
-        self.assertEqual(stats["enemy_jg_my_lane_presence_15_pct"], 33.33)
-        self.assertEqual(stats["ally_sup_my_lane_presence_15_pct"], 33.33)
-        self.assertEqual(stats["enemy_sup_my_lane_presence_15_pct"], 33.33)
-        self.assertEqual(stats["my_lane_support_balance_15_pct"], 0.0)
+        # my_lane presence mirrors the frame-based BOT presence exactly.
+        self.assertEqual(
+            stats["ally_jg_my_lane_presence_15_pct"],
+            stats["ally_jg_bot_presence_15_pct"],
+        )
+        self.assertEqual(
+            stats["enemy_jg_my_lane_presence_15_pct"],
+            stats["enemy_jg_bot_presence_15_pct"],
+        )
+        self.assertEqual(
+            stats["ally_sup_my_lane_presence_15_pct"],
+            stats["ally_sup_bot_presence_15_pct"],
+        )
+        self.assertEqual(
+            stats["enemy_sup_my_lane_presence_15_pct"],
+            stats["enemy_sup_bot_presence_15_pct"],
+        )
+        self.assertEqual(
+            stats["my_lane_support_balance_15_pct"],
+            round(
+                (
+                    stats["ally_jg_bot_presence_15_pct"]
+                    + stats["ally_sup_bot_presence_15_pct"]
+                )
+                - (
+                    stats["enemy_jg_bot_presence_15_pct"]
+                    + stats["enemy_sup_bot_presence_15_pct"]
+                ),
+                2,
+            ),
+        )
+
+    def test_my_lane_presence_equals_lane_presence_for_all_laner_roles(self):
+        cases = [
+            ("TOP", 1, "top"),
+            ("MID", 3, "mid"),
+            ("BOTTOM", 4, "bot"),
+        ]
+        for role, my_pid, lane_key in cases:
+            with self.subTest(role=role):
+                frames, role_to_pids = self.build_lane_frames()
+                stats = run_parser(
+                    frames,
+                    my_pid=my_pid,
+                    my_role=role,
+                    role_to_pids=role_to_pids,
+                )
+                for actor_key in (
+                    "ally_jg",
+                    "enemy_jg",
+                    "ally_sup",
+                    "enemy_sup",
+                ):
+                    self.assertEqual(
+                        stats[f"{actor_key}_my_lane_presence_15_pct"],
+                        stats[f"{actor_key}_{lane_key}_presence_15_pct"],
+                    )
+                self.assertEqual(
+                    stats["my_lane_support_balance_15_pct"],
+                    round(
+                        (
+                            stats[f"ally_jg_{lane_key}_presence_15_pct"]
+                            + stats[f"ally_sup_{lane_key}_presence_15_pct"]
+                        )
+                        - (
+                            stats[f"enemy_jg_{lane_key}_presence_15_pct"]
+                            + stats[f"enemy_sup_{lane_key}_presence_15_pct"]
+                        ),
+                        2,
+                    ),
+                )
 
     def test_support_roam_and_jungle_pressure(self):
         frames, role_to_pids = self.build_lane_frames()

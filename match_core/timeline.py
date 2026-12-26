@@ -612,9 +612,12 @@ def compute_lane_presence_metrics(
                 my_lane_pressure / my_available * 100, 2
             )
 
-    # Event-based lane participation up to 15:00 (laners only)
+    # Event-based lane KP up to 15:00 (laners only). The *_my_lane_presence
+    # fields mirror the corresponding frame-based *_top/mid/bot_presence
+    # value exactly, so both views never disagree.
     if my_role in ("TOP", "MID", "BOTTOM"):
         my_lane_zone = {"TOP": "TOP", "MID": "MID", "BOTTOM": "BOT"}[my_role]
+        my_lane_key = {"TOP": "top", "MID": "mid", "BOTTOM": "bot"}[my_role]
         lane_kills = []
         for kill in kill_records:
             ts = int(kill.get("timestamp", 0) or 0)
@@ -625,7 +628,6 @@ def compute_lane_presence_metrics(
                 continue
             if classify_sr_zone(pos.get("x"), pos.get("y")) == my_lane_zone:
                 lane_kills.append(kill)
-        total_lane_kills = len(lane_kills)
         for actor_key, role_key, side in actor_defs:
             actor_pid = (role_to_pids.get(role_key) or {}).get(side)
             count = 0
@@ -636,22 +638,21 @@ def compute_lane_presence_metrics(
                     ):
                         count += 1
             result[f"{actor_key}_my_lane_kp_15"] = count
-            result[f"{actor_key}_my_lane_presence_15_pct"] = (
-                round(count / total_lane_kills * 100, 2)
-                if total_lane_kills
-                else 0.0
+            result[f"{actor_key}_my_lane_presence_15_pct"] = result[
+                f"{actor_key}_{my_lane_key}_presence_15_pct"
+            ]
+        balance_values = [
+            result["ally_jg_my_lane_presence_15_pct"],
+            result["ally_sup_my_lane_presence_15_pct"],
+            result["enemy_jg_my_lane_presence_15_pct"],
+            result["enemy_sup_my_lane_presence_15_pct"],
+        ]
+        if all(value is not None for value in balance_values):
+            result["my_lane_support_balance_15_pct"] = round(
+                (balance_values[0] + balance_values[1])
+                - (balance_values[2] + balance_values[3]),
+                2,
             )
-        result["my_lane_support_balance_15_pct"] = round(
-            (
-                result["ally_jg_my_lane_presence_15_pct"]
-                + result["ally_sup_my_lane_presence_15_pct"]
-            )
-            - (
-                result["enemy_jg_my_lane_presence_15_pct"]
-                + result["enemy_sup_my_lane_presence_15_pct"]
-            ),
-            2,
-        )
     return result
 
 
