@@ -2921,3 +2921,11 @@ input[type="checkbox"] {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+.role-hint {
+  color: var(--muted-2);
+  font-size: 10px;
+  font-weight: 600;
+  font-style: italic;
+  white-space: normal;
+}

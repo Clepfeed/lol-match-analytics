@@ -83,22 +83,38 @@ def _challenge_value(
     *,
     as_bool: bool = False,
     percent_from_fraction: bool = False,
+    default_if_present=None,
+    digits: int | None = None,
 ):
-    if not isinstance(challenges, dict) or key not in challenges:
+    """Read a Challenges field safely.
+
+    Riot omits zero-valued challenge keys. When the ``challenges`` dict is
+    present but the key is missing, return ``default_if_present`` (False/0/0.0)
+    instead of None. When the whole dict is absent/empty, keep None.
+    """
+    if not isinstance(challenges, dict) or not challenges:
         return None
+    if key not in challenges or challenges.get(key) is None:
+        return default_if_present
     value = challenges.get(key)
-    if value is None:
-        return None
     if as_bool:
         return bool(value)
     if percent_from_fraction:
         try:
             number = float(value)
         except (TypeError, ValueError):
-            return None
+            return default_if_present
         if 0 <= number <= 1:
             number *= 100
-        return round(number, 2)
+        return round(number, 2 if digits is None else digits)
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, (int, float)):
+        if isinstance(value, float) or digits is not None:
+            return round(
+                float(value), digits if digits is not None else 2
+            )
+        return value
     return value
 
 
@@ -238,6 +254,11 @@ def build_match_row(
     if opponent is None:
         opp_pid = None
 
+    challenges = me.get("challenges") or {}
+    dead_time_seconds = int(me.get("totalTimeSpentDead", 0) or 0)
+    dead_time_pct = round(
+        dead_time_seconds / max(1, duration_sec) * 100, 2
+    )
     t_stats = parse_timeline_extended(
         timeline_data or {},
         my_pid,
@@ -251,11 +272,7 @@ def build_match_row(
         my_team_id=my_team_id,
         my_role=clean_role,
         is_sr=is_sr,
-    )
-    challenges = me.get("challenges") or {}
-    dead_time_seconds = int(me.get("totalTimeSpentDead", 0) or 0)
-    dead_time_pct = round(
-        dead_time_seconds / max(1, duration_sec) * 100, 2
+        total_time_spent_dead=dead_time_seconds,
     )
 
     primary_perk_id = extract_primary_perk_id(me)
@@ -544,66 +561,109 @@ def build_match_row(
         "jg_lane_pressure_15_pct": t_stats["jg_lane_pressure_15_pct"],
         # Ранний темп и механика (Challenges)
         "had_afk_teammate": _challenge_value(
-            challenges, "hadAfkTeammate", as_bool=True
+            challenges,
+            "hadAfkTeammate",
+            as_bool=True,
+            default_if_present=False,
         ),
         "lane_minions_first_10m": _challenge_value(
-            challenges, "laneMinionsFirst10Minutes"
+            challenges,
+            "laneMinionsFirst10Minutes",
+            default_if_present=0,
         ),
         "jungle_cs_first_10m": _challenge_value(
-            challenges, "jungleCsBefore10Minutes"
+            challenges,
+            "jungleCsBefore10Minutes",
+            default_if_present=0,
         ),
         "enemy_jg_monsters_stolen": _challenge_value(
-            challenges, "enemyJungleMonsterKills"
+            challenges,
+            "enemyJungleMonsterKills",
+            default_if_present=0,
         ),
         "scuttle_crab_kills": _challenge_value(
-            challenges, "scuttleCrabKills"
+            challenges,
+            "scuttleCrabKills",
+            default_if_present=0,
         ),
         "max_cs_adv_lane_opp": _challenge_value(
-            challenges, "maxCsAdvantageOnLaneOpponent"
+            challenges,
+            "maxCsAdvantageOnLaneOpponent",
+            default_if_present=0,
         ),
         "max_lvl_lead_lane_opp": _challenge_value(
-            challenges, "maxLevelLeadLaneOpponent"
+            challenges,
+            "maxLevelLeadLaneOpponent",
+            default_if_present=0,
         ),
         "early_laning_adv": _challenge_value(
-            challenges, "earlyLaningPhaseGoldExpAdvantage"
+            challenges,
+            "earlyLaningPhaseGoldExpAdvantage",
+            default_if_present=0,
         ),
         "laning_adv": _challenge_value(
-            challenges, "laningPhaseGoldExpAdvantage"
+            challenges,
+            "laningPhaseGoldExpAdvantage",
+            default_if_present=0,
         ),
         "effective_heal_and_shielding": _challenge_value(
-            challenges, "effectiveHealAndShielding"
+            challenges,
+            "effectiveHealAndShielding",
+            default_if_present=0.0,
+            digits=1,
         ),
         "save_ally_from_death": _challenge_value(
-            challenges, "saveAllyFromDeath"
+            challenges,
+            "saveAllyFromDeath",
+            default_if_present=0,
         ),
         "immobilize_and_kill_with_ally": _challenge_value(
-            challenges, "immobilizeAndKillWithAlly"
+            challenges,
+            "immobilizeAndKillWithAlly",
+            default_if_present=0,
         ),
         "control_ward_river_enemy_half_pct": _challenge_value(
             challenges,
             "controlWardTimeCoverageInRiverOrEnemyHalf",
             percent_from_fraction=True,
+            default_if_present=0.0 if is_sr else None,
+            digits=2,
         ),
         "vision_score_adv_lane_opp": _challenge_value(
-            challenges, "visionScoreAdvantageLaneOpponent"
+            challenges,
+            "visionScoreAdvantageLaneOpponent",
+            default_if_present=0.0,
+            digits=3,
         ),
         "dodge_skillshots_small_window": _challenge_value(
-            challenges, "dodgeSkillShotsSmallWindow"
+            challenges,
+            "dodgeSkillShotsSmallWindow",
+            default_if_present=0,
         ),
         "land_skillshots_early": _challenge_value(
-            challenges, "landSkillShotsEarlyGame"
+            challenges,
+            "landSkillShotsEarlyGame",
+            default_if_present=0,
         ),
         "outnumbered_kills": _challenge_value(
-            challenges, "outnumberedKills"
+            challenges,
+            "outnumberedKills",
+            default_if_present=0,
         ),
         "kills_on_laners_early_jg": _challenge_value(
-            challenges, "killsOnLanersEarlyJungleAsJungler"
+            challenges,
+            "killsOnLanersEarlyJungleAsJungler",
+            default_if_present=0,
         ),
         "kills_on_other_lanes_early": _challenge_value(
-            challenges, "killsOnOtherLanesEarlyJungleAsLaner"
+            challenges,
+            "killsOnOtherLanesEarlyJungleAsLaner",
+            default_if_present=0,
         ),
         "epic_monster_steals": _challenge_value(
-            challenges, "epicMonsterSteals"
+            challenges,
+            "epicMonsterSteals",
+            default_if_present=0,
         ),
         # Цена смертей, ресеты и макро
         "dead_time_seconds": dead_time_seconds,

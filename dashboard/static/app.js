@@ -2145,7 +2145,18 @@ function detailStatGrid(items) {
   `;
 }
 
+function roleHintValue(raw, position, allowedRoles, hintText, formatter) {
+  const n = toNum(raw);
+  if (n !== null) return formatter(raw);
+  if (!allowedRoles.includes(position)) {
+    return `<span class="role-hint">${esc(hintText)}</span>`;
+  }
+  return "—";
+}
+
 function renderLanePressureBlock(m) {
+  const position = m.position || "";
+  const lanerRoles = ["TOP", "MID", "BOTTOM"];
   const presenceRows = [
     ["Ally JG", "ally_jg"],
     ["Enemy JG", "enemy_jg"],
@@ -2171,20 +2182,25 @@ function renderLanePressureBlock(m) {
       </tbody>
     </table>
   `;
-  const balance = toNum(m.my_lane_support_balance_15_pct);
+  const pctFmt = (v) => fmtPct(v, 1);
+  const intFmt = (v) => fmt(v, 0);
+  const balanceFmt = (v) => `${fmtSigned(v, 1)}%`;
+  const lanerHint = "только для лайнеров";
+  const supHint = "только для SUPPORT";
+  const jgHint = "только для JUNGLE";
   const stats = [
-    ["My lane balance", balance === null ? "—" : `${fmtSigned(balance, 1)}%`, "my_lane_support_balance_15_pct"],
-    ["Ally JG my lane", fmtPct(m.ally_jg_my_lane_presence_15_pct, 1), "Доля киллов на моей линии с участием союзного лесника"],
-    ["Enemy JG my lane", fmtPct(m.enemy_jg_my_lane_presence_15_pct, 1), "Доля киллов на моей линии с участием вражеского лесника"],
-    ["Ally SUP my lane", fmtPct(m.ally_sup_my_lane_presence_15_pct, 1), "Доля киллов на моей линии с участием союзного саппорта"],
-    ["Enemy SUP my lane", fmtPct(m.enemy_sup_my_lane_presence_15_pct, 1), "Доля киллов на моей линии с участием вражеского саппорта"],
-    ["Ally JG lane KP", fmt(m.ally_jg_my_lane_kp_15, 0), "Киллы/ассисты союзного лесника на моей линии до 15:00"],
-    ["Enemy JG lane KP", fmt(m.enemy_jg_my_lane_kp_15, 0), "Киллы/ассисты вражеского лесника на моей линии до 15:00"],
-    ["Ally SUP lane KP", fmt(m.ally_sup_my_lane_kp_15, 0), "Киллы/ассисты союзного саппорта на моей линии до 15:00"],
-    ["Enemy SUP lane KP", fmt(m.enemy_sup_my_lane_kp_15, 0), "Киллы/ассисты вражеского саппорта на моей линии до 15:00"],
-    ["SUP roam", fmtPct(m.sup_roam_presence_15_pct, 1), "Не-базовые кадры 2–14м вне BOT (для SUPPORT)"],
-    ["SUP mid+top", fmtPct(m.sup_mid_top_presence_15_pct, 1), "Не-базовые кадры 2–14м в MID+TOP (для SUPPORT)"],
-    ["JG lane pressure", fmtPct(m.jg_lane_pressure_15_pct, 1), "Не-базовые кадры 2–14м на TOP+MID+BOT (для JUNGLE)"],
+    ["My lane balance", roleHintValue(m.my_lane_support_balance_15_pct, position, lanerRoles, lanerHint, balanceFmt), "my_lane_support_balance_15_pct"],
+    ["Ally JG my lane", roleHintValue(m.ally_jg_my_lane_presence_15_pct, position, lanerRoles, lanerHint, pctFmt), "Доля киллов на моей линии с участием союзного лесника"],
+    ["Enemy JG my lane", roleHintValue(m.enemy_jg_my_lane_presence_15_pct, position, lanerRoles, lanerHint, pctFmt), "Доля киллов на моей линии с участием вражеского лесника"],
+    ["Ally SUP my lane", roleHintValue(m.ally_sup_my_lane_presence_15_pct, position, lanerRoles, lanerHint, pctFmt), "Доля киллов на моей линии с участием союзного саппорта"],
+    ["Enemy SUP my lane", roleHintValue(m.enemy_sup_my_lane_presence_15_pct, position, lanerRoles, lanerHint, pctFmt), "Доля киллов на моей линии с участием вражеского саппорта"],
+    ["Ally JG lane KP", roleHintValue(m.ally_jg_my_lane_kp_15, position, lanerRoles, lanerHint, intFmt), "Киллы/ассисты союзного лесника на моей линии до 15:00"],
+    ["Enemy JG lane KP", roleHintValue(m.enemy_jg_my_lane_kp_15, position, lanerRoles, lanerHint, intFmt), "Киллы/ассисты вражеского лесника на моей линии до 15:00"],
+    ["Ally SUP lane KP", roleHintValue(m.ally_sup_my_lane_kp_15, position, lanerRoles, lanerHint, intFmt), "Киллы/ассисты союзного саппорта на моей линии до 15:00"],
+    ["Enemy SUP lane KP", roleHintValue(m.enemy_sup_my_lane_kp_15, position, lanerRoles, lanerHint, intFmt), "Киллы/ассисты вражеского саппорта на моей линии до 15:00"],
+    ["SUP roam", roleHintValue(m.sup_roam_presence_15_pct, position, ["SUPPORT"], supHint, pctFmt), "Кадры 2–14м вне базы и вне BOT (коридор или ≤2500 от ADC); только для SUPPORT"],
+    ["SUP mid+top", roleHintValue(m.sup_mid_top_presence_15_pct, position, ["SUPPORT"], supHint, pctFmt), "Кадры 2–14м на MID/TOP (коридор или ≤2500 от лейнера); только для SUPPORT"],
+    ["JG lane pressure", roleHintValue(m.jg_lane_pressure_15_pct, position, ["JUNGLE"], jgHint, pctFmt), "Кадры 2–14м на TOP+MID+BOT; только для JUNGLE"],
   ];
   return detailTelemetryBlock(
     "Давление на линиях 0–15м",
@@ -2216,11 +2232,20 @@ function renderEarlyTempoBlock(m) {
     ["Epic steals", "epic_monster_steals"],
     ["AFK teammate", "had_afk_teammate"],
   ];
-  const stats = fields.map(([label, key]) => [
-    label,
-    formatDetailValue(key, m[key]),
-    key,
-  ]);
+  const position = m.position || "";
+  const stats = fields.map(([label, key]) => {
+    let value = formatDetailValue(key, m[key]);
+    if (key === "kills_on_laners_early_jg" && toNum(m[key]) === null && position !== "JUNGLE") {
+      value = `<span class="role-hint">только для JUNGLE</span>`;
+    } else if (
+      key === "kills_on_other_lanes_early" &&
+      toNum(m[key]) === null &&
+      ["JUNGLE", "SUPPORT"].includes(position)
+    ) {
+      value = `<span class="role-hint">только для лайнеров</span>`;
+    }
+    return [label, value, key];
+  });
   return detailTelemetryBlock(
     "Ранний темп и Механика (10м / Challenges)",
     "10-минутный срез CS, перевес над оппонентом, варды, скиллшоты, сейвы и хил/щиты",

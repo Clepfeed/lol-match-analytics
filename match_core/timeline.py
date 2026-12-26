@@ -444,6 +444,35 @@ def _xy_distance(ax: float, ay: float, bx: float, by: float) -> float:
     return math.hypot(ax - bx, ay - by)
 
 
+def _actor_on_lane(
+    pf: dict,
+    actor_pid: int | None,
+    lane_zone: str,
+    laner_pid: int | None,
+) -> bool | None:
+    """Return whether actor is on a lane (corridor or within 2500 of laner).
+
+    ``None`` means the actor has no position in this frame (not available).
+    Base frames are never counted as lane presence.
+    """
+    actor_pos = _frame_pos(pf, actor_pid)
+    if not actor_pos:
+        return None
+    ax, ay = actor_pos["x"], actor_pos["y"]
+    zone = classify_sr_zone(ax, ay)
+    if zone in SR_BASE_ZONES:
+        return False
+    if zone == lane_zone:
+        return True
+    if laner_pid:
+        laner_pos = _frame_pos(pf, laner_pid)
+        if laner_pos and _xy_distance(
+            ax, ay, laner_pos["x"], laner_pos["y"]
+        ) <= 2500:
+            return True
+    return False
+
+
 def compute_lane_presence_metrics(
     frames: list[dict],
     role_to_pids: dict,
@@ -510,21 +539,12 @@ def compute_lane_presence_metrics(
             present = 0
             for frame in early_frames:
                 pf = frame.get("participantFrames") or {}
-                actor_pos = _frame_pos(pf, actor_pid)
-                if not actor_pos:
+                on_lane = _actor_on_lane(
+                    pf, actor_pid, lane_zone, laner_pid
+                )
+                if on_lane is None:
                     continue
                 available += 1
-                ax, ay = actor_pos["x"], actor_pos["y"]
-                zone = classify_sr_zone(ax, ay)
-                if zone in SR_BASE_ZONES:
-                    continue
-                on_lane = zone == lane_zone
-                if not on_lane and laner_pid:
-                    laner_pos = _frame_pos(pf, laner_pid)
-                    if laner_pos and _xy_distance(
-                        ax, ay, laner_pos["x"], laner_pos["y"]
-                    ) <= 2500:
-                        on_lane = True
                 if on_lane:
                     present += 1
             if available:
@@ -532,38 +552,64 @@ def compute_lane_presence_metrics(
                     present / available * 100, 2
                 )
 
-    # Self roam / pressure metrics (zone-based, non-base frames 2..14m)
-    my_non_base = 0
+    # Self roam / pressure metrics. Denominator is always all available
+    # frames 2..14m where the player has a position, matching the
+    # ally_sup_* / ally_jg_* presence metrics above.
+    my_available = 0
     my_roam = 0
     my_mid_top = 0
     my_lane_pressure = 0
+    bot_laner_pid = (role_to_pids.get("BOTTOM") or {}).get("my")
+    mid_laner_pid = (role_to_pids.get("MID") or {}).get("my")
+    top_laner_pid = (role_to_pids.get("TOP") or {}).get("my")
     for frame in early_frames:
         pf = frame.get("participantFrames") or {}
         my_pos = _frame_pos(pf, my_pid)
         if not my_pos:
             continue
+        my_available += 1
         mx, my = my_pos["x"], my_pos["y"]
         zone = classify_sr_zone(mx, my)
-        if zone in SR_BASE_ZONES:
-            continue
-        my_non_base += 1
-        if zone != "BOT":
-            my_roam += 1
-        if zone in ("MID", "TOP"):
-            my_mid_top += 1
-        if zone in SR_LANE_ZONES:
-            my_lane_pressure += 1
-    if my_non_base:
+        in_base = zone in SR_BASE_ZONES
+        if my_role == "SUPPORT":
+            on_bot = (not in_base) and (
+                zone == "BOT"
+                or (
+                    bot_laner_pid
+                    and _frame_pos(pf, bot_laner_pid)
+                    and _xy_distance(
+                        mx,
+                        my,
+                        _frame_pos(pf, bot_laner_pid)["x"],
+                        _frame_pos(pf, bot_laner_pid)["y"],
+                    )
+                    <= 2500
+                )
+            )
+            on_mid = _actor_on_lane(
+                pf, my_pid, "MID", mid_laner_pid
+            )
+            on_top = _actor_on_lane(
+                pf, my_pid, "TOP", top_laner_pid
+            )
+            if not in_base and not on_bot:
+                my_roam += 1
+            if on_mid or on_top:
+                my_mid_top += 1
+        elif my_role == "JUNGLE":
+            if not in_base and zone in SR_LANE_ZONES:
+                my_lane_pressure += 1
+    if my_available:
         if my_role == "SUPPORT":
             result["sup_roam_presence_15_pct"] = round(
-                my_roam / my_non_base * 100, 2
+                my_roam / my_available * 100, 2
             )
             result["sup_mid_top_presence_15_pct"] = round(
-                my_mid_top / my_non_base * 100, 2
+                my_mid_top / my_available * 100, 2
             )
         if my_role == "JUNGLE":
             result["jg_lane_pressure_15_pct"] = round(
-                my_lane_pressure / my_non_base * 100, 2
+                my_lane_pressure / my_available * 100, 2
             )
 
     # Event-based lane participation up to 15:00 (laners only)
@@ -756,6 +802,66 @@ def _first_objective_presence(
     return _xy_distance(my_pos["x"], my_pos["y"], ex, ey) <= 3500
 
 
+def _estimate_death_intervals(
+    kill_records: list[dict],
+    lookup: FrameLookup,
+    my_pid: int,
+    total_time_spent_dead: int | None,
+) -> list[tuple[int, int]]:
+    """Estimate merged death intervals [death_ts, respawn_ts) in ms.
+
+    Respawn time is estimated from the champion level at death
+    (``6 + 2.5 * level`` seconds) and then proportionally scaled so the
+    total estimated dead time matches ``totalTimeSpentDead`` when available.
+    """
+    deaths = sorted(
+        int(kill.get("timestamp", 0) or 0)
+        for kill in kill_records
+        if kill.get("victimId") == my_pid
+    )
+    if not deaths:
+        return []
+
+    raw: list[tuple[int, float]] = []
+    for ts in deaths:
+        frame = lookup.at_or_before(ts)
+        level = 1
+        if frame is not None:
+            my_pf = (frame.get("participantFrames") or {}).get(
+                str(my_pid)
+            ) or {}
+            try:
+                level = int(my_pf.get("level", 1) or 1)
+            except (TypeError, ValueError):
+                level = 1
+        respawn_sec = 6.0 + 2.5 * max(1, level)
+        raw.append((ts, respawn_sec))
+
+    total_raw = sum(sec for _, sec in raw)
+    scale = 1.0
+    if (
+        total_time_spent_dead is not None
+        and total_time_spent_dead > 0
+        and total_raw > 0
+    ):
+        scale = total_time_spent_dead / total_raw
+        scale = max(0.1, min(10.0, scale))
+
+    intervals: list[tuple[int, int]] = []
+    for ts, sec in raw:
+        end = ts + int(round(sec * scale * 1000))
+        if end > ts:
+            intervals.append((ts, end))
+    intervals.sort()
+    merged: list[tuple[int, int]] = []
+    for start, end in intervals:
+        if merged and start <= merged[-1][1]:
+            merged[-1] = (merged[-1][0], max(merged[-1][1], end))
+        else:
+            merged.append((start, end))
+    return merged
+
+
 def compute_process_metrics(
     frames: list[dict],
     events: list[dict],
@@ -766,6 +872,7 @@ def compute_process_metrics(
     my_team_pids: set[int],
     my_team_id: int,
     is_sr: bool,
+    total_time_spent_dead: int | None = None,
 ) -> dict:
     result = {
         "opp_cs_during_my_deaths": None,
@@ -780,34 +887,42 @@ def compute_process_metrics(
     if not frames:
         return result
 
-    # Opponent CS/gold gained on minute intervals overlapping my deaths
+    # Opponent CS/gold gained during my deaths, weighted by the exact
+    # overlap of each death interval with each minute frame interval.
     if opp_pid is not None:
-        deaths = sorted(
-            int(kill.get("timestamp", 0) or 0)
-            for kill in kill_records
-            if kill.get("victimId") == my_pid
+        death_intervals = _estimate_death_intervals(
+            kill_records, lookup, my_pid, total_time_spent_dead
         )
-        if not deaths:
+        if not death_intervals:
             result["opp_cs_during_my_deaths"] = 0
             result["opp_gold_during_my_deaths"] = 0
         else:
-            intervals: set[tuple[int, int]] = set()
-            for ts in deaths:
-                idx_before = bisect.bisect_right(lookup.timestamps, ts) - 1
-                if idx_before < 0:
+            cs_sum = 0.0
+            gold_sum = 0.0
+            for idx in range(len(lookup.frames) - 1):
+                t0 = lookup.timestamps[idx]
+                t1 = lookup.timestamps[idx + 1]
+                interval_ms = t1 - t0
+                if interval_ms <= 0:
                     continue
-                idx_after = idx_before + 1
-                if idx_after >= len(lookup.frames):
+                overlap_ms = 0
+                for death_start, death_end in death_intervals:
+                    if death_end <= t0:
+                        continue
+                    if death_start >= t1:
+                        break
+                    overlap_ms += max(
+                        0,
+                        min(death_end, t1) - max(death_start, t0),
+                    )
+                if overlap_ms <= 0:
                     continue
-                intervals.add((idx_before, idx_after))
-            cs_sum = 0
-            gold_sum = 0
-            for idx_before, idx_after in intervals:
+                fraction = min(1.0, overlap_ms / interval_ms)
                 pf_before = (
-                    lookup.frames[idx_before].get("participantFrames") or {}
+                    lookup.frames[idx].get("participantFrames") or {}
                 )
                 pf_after = (
-                    lookup.frames[idx_after].get("participantFrames") or {}
+                    lookup.frames[idx + 1].get("participantFrames") or {}
                 )
                 opp_before = pf_before.get(str(opp_pid)) or {}
                 opp_after = pf_after.get(str(opp_pid)) or {}
@@ -819,10 +934,10 @@ def compute_process_metrics(
                 )
                 gold_before = int(opp_before.get("totalGold", 0) or 0)
                 gold_after = int(opp_after.get("totalGold", 0) or 0)
-                cs_sum += max(0, cs_after - cs_before)
-                gold_sum += max(0, gold_after - gold_before)
-            result["opp_cs_during_my_deaths"] = cs_sum
-            result["opp_gold_during_my_deaths"] = gold_sum
+                cs_sum += max(0, cs_after - cs_before) * fraction
+                gold_sum += max(0, gold_after - gold_before) * fraction
+            result["opp_cs_during_my_deaths"] = round(cs_sum, 1)
+            result["opp_gold_during_my_deaths"] = round(gold_sum, 1)
 
     # Hoarding: share of 5..25m frames with currentGold >= 1400
     hoard_frames = 0
@@ -975,6 +1090,7 @@ def parse_timeline_extended(
     my_team_id: int = 100,
     my_role: str | None = None,
     is_sr: bool = True,
+    total_time_spent_dead: int | None = None,
 ) -> dict:
     data = _default_timeline_stats(game_duration_sec)
     if not timeline_data or "info" not in timeline_data:
@@ -1024,6 +1140,7 @@ def parse_timeline_extended(
             my_team_pids,
             my_team_id,
             is_sr,
+            total_time_spent_dead,
         )
     )
     data.update(compute_kill_bounty_stats(kill_records, my_pid, my_team_pids))

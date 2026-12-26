@@ -54,6 +54,7 @@ def run_parser(
     my_role=None,
     is_sr=True,
     duration=2100,
+    total_time_spent_dead=None,
 ):
     if events:
         for event in events:
@@ -81,6 +82,7 @@ def run_parser(
         my_team_id=my_team_id,
         my_role=my_role,
         is_sr=is_sr,
+        total_time_spent_dead=total_time_spent_dead,
     )
 
 
@@ -218,6 +220,13 @@ class LanePresenceTests(unittest.TestCase):
         )
         self.assertEqual(sup_stats["sup_roam_presence_15_pct"], 53.85)
         self.assertEqual(sup_stats["sup_mid_top_presence_15_pct"], 53.85)
+        # sup_mid_top must match ally_sup_mid + ally_sup_top (same logic/denom).
+        self.assertAlmostEqual(
+            sup_stats["sup_mid_top_presence_15_pct"],
+            sup_stats["ally_sup_mid_presence_15_pct"]
+            + sup_stats["ally_sup_top_presence_15_pct"],
+            places=2,
+        )
         self.assertIsNone(sup_stats["jg_lane_pressure_15_pct"])
         self.assertIsNone(sup_stats["my_lane_support_balance_15_pct"])
         self.assertIsNone(sup_stats["ally_jg_my_lane_presence_15_pct"])
@@ -233,6 +242,71 @@ class LanePresenceTests(unittest.TestCase):
         self.assertIsNone(jg_stats["sup_roam_presence_15_pct"])
         self.assertIsNone(jg_stats["my_lane_support_balance_15_pct"])
         self.assertIsNone(jg_stats["ally_jg_my_lane_kp_15"])
+
+    def test_support_bush_near_adc_is_not_roam(self):
+        frames = make_frames(16)
+        role_to_pids = {
+            "TOP": {"my": 1, "opp": 6},
+            "JUNGLE": {"my": 2, "opp": 7},
+            "MID": {"my": 3, "opp": 8},
+            "BOTTOM": {"my": 4, "opp": 9},
+            "SUPPORT": {"my": 5, "opp": 10},
+        }
+        for minute in range(2, 15):
+            pf = frames[minute]["participantFrames"]
+            pf["1"] = {"position": {"x": 2000, "y": 8000}}
+            pf["3"] = {"position": {"x": 7500, "y": 7500}}
+            pf["4"] = {"position": {"x": 12012, "y": 7163}}
+            pf["6"] = {"position": {"x": 2000, "y": 8000}}
+            pf["8"] = {"position": {"x": 7500, "y": 7500}}
+            pf["9"] = {"position": {"x": 8000, "y": 2000}}
+            pf["2"] = {"position": {"x": 8000, "y": 2000}}
+            pf["7"] = {"position": {"x": 4000, "y": 6000}}
+            pf["10"] = {"position": {"x": 1000, "y": 1000}}
+            # Support stands in the river bush near the ADC: zone RIVER,
+            # but within 2500 of the BOT laner -> BOT presence, not roam.
+            pf["5"] = {"position": {"x": 10094, "y": 6374}}
+        stats = run_parser(
+            frames,
+            my_pid=5,
+            my_role="SUPPORT",
+            role_to_pids=role_to_pids,
+        )
+        self.assertEqual(stats["ally_sup_bot_presence_15_pct"], 100.0)
+        self.assertEqual(stats["sup_roam_presence_15_pct"], 0.0)
+        self.assertEqual(stats["sup_mid_top_presence_15_pct"], 0.0)
+
+    def test_sup_mid_top_uses_proximity_and_same_denominator(self):
+        frames = make_frames(16)
+        role_to_pids = {
+            "TOP": {"my": 1, "opp": 6},
+            "JUNGLE": {"my": 2, "opp": 7},
+            "MID": {"my": 3, "opp": 8},
+            "BOTTOM": {"my": 4, "opp": 9},
+            "SUPPORT": {"my": 5, "opp": 10},
+        }
+        for minute in range(2, 15):
+            pf = frames[minute]["participantFrames"]
+            pf["1"] = {"position": {"x": 2000, "y": 8000}}
+            pf["3"] = {"position": {"x": 7500, "y": 7500}}
+            pf["4"] = {"position": {"x": 8000, "y": 2000}}
+            pf["6"] = {"position": {"x": 2000, "y": 8000}}
+            pf["8"] = {"position": {"x": 7500, "y": 7500}}
+            pf["9"] = {"position": {"x": 8000, "y": 2000}}
+            pf["2"] = {"position": {"x": 8000, "y": 2000}}
+            pf["7"] = {"position": {"x": 4000, "y": 6000}}
+            pf["10"] = {"position": {"x": 1000, "y": 1000}}
+            # RIVER point within 2500 of MID laner -> MID presence via proximity.
+            pf["5"] = {"position": {"x": 5500, "y": 7500}}
+        stats = run_parser(
+            frames,
+            my_pid=5,
+            my_role="SUPPORT",
+            role_to_pids=role_to_pids,
+        )
+        self.assertEqual(stats["ally_sup_mid_presence_15_pct"], 100.0)
+        self.assertEqual(stats["sup_mid_top_presence_15_pct"], 100.0)
+        self.assertEqual(stats["sup_roam_presence_15_pct"], 100.0)
 
     def test_non_sr_positional_metrics_are_none(self):
         frames, role_to_pids = self.build_lane_frames()
@@ -259,9 +333,39 @@ class LanePresenceTests(unittest.TestCase):
 
 
 class ProcessMetricTests(unittest.TestCase):
-    def test_opp_cs_gold_during_deaths_dedupes_intervals(self):
+    def test_short_early_death_uses_proportional_overlap(self):
         frames = make_frames(10)
         for minute, frame in enumerate(frames):
+            frame["participantFrames"]["1"] = {"level": 3}
+            frame["participantFrames"]["6"] = {
+                "minionsKilled": minute * 5,
+                "jungleMinionsKilled": 0,
+                "totalGold": minute * 400,
+            }
+        events = [
+            {
+                "type": "CHAMPION_KILL",
+                "timestamp": 150000,
+                "killerId": 6,
+                "victimId": 1,
+                "assistingParticipantIds": [],
+            },
+        ]
+        # 12s death inside the 60s interval [120000, 180000] -> 20% overlap.
+        stats = run_parser(
+            frames,
+            events,
+            my_pid=1,
+            opp_pid=6,
+            total_time_spent_dead=12,
+        )
+        self.assertEqual(stats["opp_cs_during_my_deaths"], 1.0)
+        self.assertEqual(stats["opp_gold_during_my_deaths"], 80.0)
+
+    def test_opp_cs_gold_during_deaths_dedupes_overlapping_deaths(self):
+        frames = make_frames(10)
+        for minute, frame in enumerate(frames):
+            frame["participantFrames"]["1"] = {"level": 3}
             frame["participantFrames"]["6"] = {
                 "minionsKilled": minute * 5,
                 "jungleMinionsKilled": 0,
@@ -282,18 +386,17 @@ class ProcessMetricTests(unittest.TestCase):
                 "victimId": 1,
                 "assistingParticipantIds": [],
             },
-            {
-                "type": "CHAMPION_KILL",
-                "timestamp": 250000,
-                "killerId": 6,
-                "victimId": 1,
-                "assistingParticipantIds": [],
-            },
         ]
-        stats = run_parser(frames, events, my_pid=1, opp_pid=6)
-        # Intervals [2..3] and [4..5]; the two deaths in [2..3] count once.
-        self.assertEqual(stats["opp_cs_during_my_deaths"], 10)
-        self.assertEqual(stats["opp_gold_during_my_deaths"], 800)
+        # Two 12s deaths overlap: union [150000, 172000] = 22s of 60s.
+        stats = run_parser(
+            frames,
+            events,
+            my_pid=1,
+            opp_pid=6,
+            total_time_spent_dead=24,
+        )
+        self.assertEqual(stats["opp_cs_during_my_deaths"], 1.8)
+        self.assertEqual(stats["opp_gold_during_my_deaths"], 146.7)
 
     def test_hoarding_and_enemy_half_presence(self):
         frames = make_frames(25)
@@ -484,6 +587,7 @@ class ExporterTelemetryTests(unittest.TestCase):
         self.assertEqual(row["lane_minions_first_10m"], 93)
         self.assertEqual(row["control_ward_river_enemy_half_pct"], 86.07)
         self.assertEqual(row["vision_score_adv_lane_opp"], 0.64)
+        self.assertEqual(row["effective_heal_and_shielding"], 500.0)
         self.assertEqual(row["dead_time_seconds"], 120)
         self.assertEqual(row["dead_time_pct"], round(120 / 2100 * 100, 2))
         self.assertEqual(row["hoarding_1400g_minutes_pct"], 0.0)
@@ -506,6 +610,48 @@ class ExporterTelemetryTests(unittest.TestCase):
         self.assertIsNone(row["had_afk_teammate"])
         self.assertIsNone(row["lane_minions_first_10m"])
         self.assertIsNone(row["control_ward_river_enemy_half_pct"])
+
+    def test_missing_keys_in_nonempty_challenges_default_to_zero_false(self):
+        payload = make_match_payload()
+        for participant in payload["info"]["participants"]:
+            if participant["puuid"] == "me-puuid":
+                # Riot omits zero-valued keys, but the challenges dict exists.
+                participant["challenges"] = {"someOtherChallenge": 1}
+        row = build_match_row(
+            "EUW1_TELEMETRY",
+            payload,
+            make_timeline_payload(),
+            "me-puuid",
+            ITEM_PRICES,
+            {8005: "Conqueror"},
+        )
+        self.assertIs(row["had_afk_teammate"], False)
+        self.assertEqual(row["control_ward_river_enemy_half_pct"], 0.0)
+        self.assertEqual(row["kills_on_laners_early_jg"], 0)
+        self.assertEqual(row["kills_on_other_lanes_early"], 0)
+        self.assertEqual(row["effective_heal_and_shielding"], 0.0)
+        self.assertEqual(row["vision_score_adv_lane_opp"], 0.0)
+
+    def test_float_challenge_metrics_are_rounded(self):
+        payload = make_match_payload()
+        for participant in payload["info"]["participants"]:
+            if participant["puuid"] == "me-puuid":
+                participant["challenges"] = {
+                    "effectiveHealAndShielding": 1712.01904296875,
+                    "visionScoreAdvantageLaneOpponent": 0.11396205425262451,
+                    "controlWardTimeCoverageInRiverOrEnemyHalf": 0.8607037901450086,
+                }
+        row = build_match_row(
+            "EUW1_TELEMETRY",
+            payload,
+            make_timeline_payload(),
+            "me-puuid",
+            ITEM_PRICES,
+            {8005: "Conqueror"},
+        )
+        self.assertEqual(row["effective_heal_and_shielding"], 1712.0)
+        self.assertEqual(row["vision_score_adv_lane_opp"], 0.114)
+        self.assertEqual(row["control_ward_river_enemy_half_pct"], 86.07)
 
     def test_non_sr_positional_metrics_are_none_in_row(self):
         row = build_match_row(
